@@ -1,104 +1,133 @@
-# ChessWink design system and reference study
+# ChessWink Design System
 
-> **Primary Reference:** Observed live on MuMu Android Player (`com.taketaketake.mate`, `900×1600 px`, `320 dpi` = `450×800 dp`) across Home, Play Hub, Bot Resume Modal, Active Game Board, Board Settings Bottom Sheet, Games List, and Live Coach Mode.
-> The first section records the reference app. Section 2 describes the ChessWink design rules.
+> **Brand Identity:** A calm, high-craft dark chess interface built around tactile board clarity, expressive micro-motion, and zero-distraction gameplay across desktop and mobile.
 
 ---
 
-## Part 1 — Observed Design Scheme: Take Take Take (Actual Mobile Screens)
+## 1. Design Principles
 
-> **Labeling note:** Pixel colors below marked **[sampled]** were read directly from `adb screencap` PNGs. Typography sizes, corner radii, and frame durations marked **[estimated]** were measured from UI hierarchy bounds (`320 dpi`, `2 px = 1 dp`) and 20 fps (`50 ms/frame`) `screenrecord` extractions.
+1. **Board First, Chrome Second:** During active play, navigation disappears and the 8×8 board anchors the viewport. Controls, clocks, and coaching stay compact and peripheral.
+2. **Focus vs. Coach Parity:** Players can switch seamlessly between **Focus Mode** (clean, unassisted play) and **Coach Mode** (live evaluation bar, advantage graph, move badges, hints, and hanging-piece threat alerts) without shifting or resetting the board.
+3. **Calm Surfaces, Semantic Color:** Neutral obsidian and charcoal surfaces keep the eye on the pieces; color is reserved for primary actions (`#6741FF`), streaks (`#23D77B`), and the 9 move-quality classifications.
+4. **Decisive, Accessible Motion:** Every piece glide, badge pop, and panel reveal uses crisp ease-out or spring physics, and honors both OS `prefers-reduced-motion` and the in-app `Reduced` speed setting.
+5. **Scrollbar-Free Rhythm:** Native scrollbars are suppressed globally while preserving smooth wheel/touch scrolling and intentional viewport framing.
 
-### 1.1 Color Palette (Observed)
-| Role | Observed Value | Provenance | Notes |
+---
+
+## 2. Color System
+
+### 2.1 Core UI Surfaces & Accents
+
+| Token / Role | Hex / Value | Usage |
+| :--- | :--- | :--- |
+| App Canvas | `#141416` | Global dark background across all routes |
+| Primary Card / Panel | `#212123` | Panels, bot setup cards, puzzle lessons, game history rows |
+| Recessed Input / Well | `#161618` / `#17171B` | Text inputs, time-control tiles, eval graph card, bot speech bubble |
+| Hairline Border | `rgba(255, 255, 255, 0.065)` | Subtle elevation separation without harsh strokes |
+| Primary Accent (`--accent-primary`) | `#6741FF` | Primary CTAs (`Play`, `Start`, `Resume`), active tab/pill highlights |
+| Streak & Success (`--accent-streak`) | `#23D77B` / `#17D674` | Daily streaks, live connection indicator, positive rating deltas |
+| Primary Ink | `#FFFFFF` | Headings, active labels, clocks, SAN move notation |
+| Muted Ink (`--muted`) | `#A6A5B4` / `#BCBCC6` | Subtitles, coach commentary, secondary metadata |
+
+### 2.2 Board Palettes
+
+Players choose their board palette independently of UI chrome; all surfaces stay dark and cohesive.
+
+| Theme | Light Square | Dark Square | Character |
 | :--- | :--- | :--- | :--- |
-| Global App Canvas (Home / Play / Games) | `#111111` | **[sampled]** | Matte near-black; zero texture or gradients |
-| Primary Card Surface (Home / Play) | `#222222` / `#222224` | **[sampled]** | Elevated charcoal with no harsh outer stroke |
-| Nested Control / Input Surface | `#313131` / `#383838` | **[sampled]** | Time control button, active bottom-nav pill |
-| Floating Nav Dock Shell | `#222222` | **[sampled]** | Full pill floating cleanly above bottom inset |
-| Primary Brand CTA (`PLAY` / `Start`) | `#5F04FF` → `#6741FF` | **[sampled]** | Saturated violet accent (Take Take Take brand) |
-| Active Game Screen Canvas | `#180B3D` / `#170B3D` | **[sampled]** | Deep hue-tinted full-bleed backdrop matching board theme |
-| Coach Screen Canvas | `#100B1E` | **[sampled]** | Even darker purple-obsidian for conversational focus |
-| Bottom Sheet Surface (Board Settings) | `#211D3B` | **[sampled]** | Tinted to match active game canvas; `#322F4C` 1px hairline dividers |
-| Coach Bubble Surface | `#1F1636` | **[sampled]** | Active bubble adds crisp `#B3B5FF` 1px luminous border |
-| User Move Pill (Coach Mode) | `#C5C8FF` | **[sampled]** | High-contrast pastel pill aligned right |
-| Goal / Streak Green | `#17D674` | **[estimated]** | Vibrant emerald used sparingly for progress rings & streak counts |
-| Ambient Card Corner Wash | ~10–14% radial tint | **[estimated]** | Play Hub cards bleed a soft radial color behind bottom-right glyphs |
+| **Classic Green** *(default)* | `#EBECD0` | `#739552` | Tournament alabaster & eucalyptus |
+| **Violet** | `#ADAFE0` | `#5C44D9` | Signature lavender & indigo |
+| **Architectural Slate** | `#DEE3E8` | `#667F94` | Cool mineral grey & chalk |
+| **Classic Walnut** | `#F0D9B5` | `#9B6D47` | Warm tournament wood & ivory |
 
-### 1.2 Typography & Spacing (Observed)
-- **Typeface:** Clean geometric/humanist sans-serif (**[estimated]** custom geometric grotesque, medium/semibold/bold weights, crisp tight headlines, tabular numbers for scores/clocks).
-- **Scale (`2 px = 1 dp` at `320 dpi`):**
-  - Top bar title (`Play`, `Games`): ~`20–22 dp` bold **[estimated from 47px bounds]**
-  - Section headers (`Your games`, `For you`, `Board settings`): ~`20–22 dp` bold **[estimated from 50–60px bounds]**
-  - Card titles (`Puzzles`, `Coach`, `Bots`, `Friends`, `Zen mode`): ~`17–18 dp` semibold **[estimated from 39–44px bounds]**
-  - Body / subtitles (`Rating: 900?`, Coach bubbles): ~`14–15 dp` regular/medium, comfortable ~`1.4` line-height **[estimated]**
-  - Nav labels (`Home`, `Feed`, `Community`, `You`): ~`11–12 dp` medium **[estimated]**
-- **Spacing Rhythm:**
-  - Outer horizontal gutter on Home / Play: `12–16 dp` (`24–32 px`) **[sampled from bounds]**.
-  - Inner card padding: `16 dp` (`32 px`) on standard cards, `24 dp` (`48 px`) on bottom sheets **[sampled]**.
-  - Grid gap between Play Hub cards: `12 dp` (`24 px`) **[sampled]**.
+### 2.3 Interactive Board Overlays
 
-### 1.3 Card Shapes & Navigation
-- **Generous radii:** Standard cards ~`20–24 dp` **[estimated]**; Bottom sheets ~`28–32 dp` top-left/top-right corners **[estimated]**; Pills `9999px` (`PLAY` centerpiece is a rounded square ~`18 dp`).
-- **Floating Bottom Pill Navigation:** Hovering pill dock with 5 slots (`Home · Feed · [PLAY] · Community · You`). **Completely absent during active gameplay** so the board owns 100% of the screen.
-- **No boxed player strips on the game screen:** Opponent and player strips sit directly on the tinted canvas with zero border boxes around them.
-
-### 1.4 How the Board Fits on Screen (Crucial Measurement)
-- **Active Bot Game (`900×1600 px` / `450×800 dp`):**
-  - **Board width:** Exact `900×900 px` (`100%` viewport width, **full-bleed edge-to-edge**, `0 dp` horizontal padding!) **[sampled]**.
-  - **Board vertical position:** `y = 304..1203 px` (`152..602 dp`) — anchored slightly above dead center so top header (`0..80 dp`) + opponent strip (`80..152 dp`) sit snugly above, and player strip (`602..675 dp`) + bottom icon controls (`739..787 dp`) breathe effortlessly below **[sampled]**.
-- **Coach Mode (`900×1600 px`):**
-  - Board sits higher (`y ≈ 78..500 dp`, slight `12 dp` horizontal inset + subtle `8 dp` corner radius) to open a generous conversational stream zone underneath for move pills, Coach bubbles, and 4 circular action buttons (`Undo · Hint · < · >`).
-
-### 1.5 Animation Choreography (Measured at 20 fps / 50 ms frames)
-
-| Interaction | Duration (Measured / Est.) | What Stays Anchored | What Moves First | How It Settles |
-| :--- | :--- | :--- | :--- | :--- |
-| **1. Tap `PLAY` → Play Hub** | ~`250 ms` **[estimated from 5 frames]** | Home screen stays stationary behind | Play sheet sweeps straight up from bottom edge while floating dock tucks behind | Fast ease-out deceleration; **zero bounce/overshoot** |
-| **2. Tap Piece → Legal Indicators** | ~`50–80 ms` **[estimated]** | Everything outside selected square | Selected square tint lights immediately; quiet dots (`~26%` square) & capture rings appear crisp | Instantaneous snap — feels responsive with zero lag |
-| **3. Piece Move / Capture Glide** *(watched twice)* | ~`120–150 ms` **[measured 3 frames @ 20 fps]** | Entire board, headers, player bars, controls | Legal dots vanish immediately; origin/dest highlight begins cross-fade while piece glides in a straight line; captured piece fades *underneath* arriving attacker | Crisp, decisive ease-out settle (`cubic-bezier(0.22, 1, 0.36, 1)`); **zero rubbery wobble** |
-| **4. Bot Reply & Avatar Reaction** | Pause ~`700–900 ms`, glide ~`150 ms`, avatar ~`250 ms` **[estimated]** | Board and player strip | Bot avatar blinks (`--`) right after player lands; after pause, bot glides reply piece, avatar pinches/expresses, speech pill cross-fades | Calm staggered beats — feels alive without ever rushing |
-| **5. Bottom Sheet Rise (Board Settings)** | ~`350–400 ms` **[measured 7–8 frames @ 20 fps]** | **Entire board & bars stay 100% locked** (zero shift/resize) | Dark backdrop scrim begins fading in (`0 ms`), followed ~`50 ms` later by rounded-top sheet rising from bottom | Smooth exponential ease-out settle; zero spring wobble |
-| **6. Coach Mode Live Move Feedback** | Multi-beat (~`850 ms` cascade) **[measured]** | **Board stays 100% anchored** | 1) Piece glides (`0–150 ms`) → 2) Right-aligned move pill slides up with brief rim glow (`+100 ms`) → 3) Thinking dots appear (`+250 ms`) → 4) Rounded-square on-board badge (`👍`) pops on destination square **simultaneously** with Coach bubble expanding + text reveal (`+400 ms`) | Each beat resolves cleanly before the next; zero layout jump |
-| **7. Game Summary Timeline Scrub (`!!` / `??`)** | ~`150–200 ms` per scrub **[measured f8–f11 & f44–f47]** | Board frame & header stay anchored | Tapping a `!!` or `??` peak on the eval graph slides the vertical scrubber, scales that badge up (`~1.3×`), flashes the moved squares in semantic color (cyan for `!!`, crimson-pink for `??`), then draws tactical rays / refutation arrow + pops the corner badge | Snappy, high-contrast semantic reveal; unmistakable per-move identity |
-
-### 1.6 Observed Game Summary Architecture (Take Take Take)
-- **Pinned Interactive Eval Timeline:** Continuous curve with color-coded move dots and interactive rounded-square `!!` (teal `#14B8A6`) & `??` (crimson `#DC3B24`) badges anchored directly on key peaks/troughs.
-- **Medals Strip:** Horizontal row of dark rounded-`20dp` reward tiles (*Brilliant Move*, *Never Resign*, *Comeback*).
-- **6-Column Move Quality Card:** Single rounded-`24dp` card displaying `!!`, `!`, `👍`, `👎`, `?`, `??` rounded-square icons with bold tabular counts underneath.
-- **Game Accuracy Card:** Overall accuracy % header + hairline divider + **Opening / Middlegame / Endgame** horizontal progress bars.
-
-### 1.7 Tempo Per-Move Signature Microanimations (Every Classification Distinct)
-- **Brilliant `!!`:** Cyan square flash + expanding radial halo ring + 4 diagonal sparkle rays + crisp spring pop `!!` badge + 3-note harmonic shimmer.
-- **Great `!`:** Electric-sky expanding focus ring + vertical crisp snap `!` badge + 2-note chime.
-- **Best `★`:** Tournament-emerald square sheen + gentle star rotation settle + clean wood-chime.
-- **Book `B`:** Calm, understated warm-bronze fade-in (zero distraction during opening theory).
-- **Good `✓`:** Clean quiet sage pop settle.
-- **Inaccuracy `?!`:** Warm-amber badge pop with playful tilt (`-8° → +7° → 0°`).
-- **Mistake `?`:** Tangy-orange downward dip + subtle warning settle.
-- **Blunder `??`:** Crimson square impact flash + sharp horizontal micro-tremor (`-5px → +5px → 0`) + muted low thump.
-- **Miss `×`:** Soft rose-coral dashed ring pulse + subtle fade-shake.
+| State | Visual Treatment |
+| :--- | :--- |
+| Last Move Highlight | Translucent semantic tint on origin & destination squares |
+| Selected / Hint Square | Luminous ring + warm selection wash |
+| Legal Quiet Move | Centered `28%` square-width dot |
+| Legal Capture Target | Crisp `88%` outer capture ring |
+| Premove Queue | Translucent crimson fill (`rgba(235, 92, 118, 0.42)`) + inset rim |
+| Hanging Piece Threat *(Coach)* | Inset coral-orange alert glow (`rgba(242, 118, 82, 0.88)`) |
+| Right-Click Arrows & Marks | Translucent amber (default), red (`Shift`), blue (`Ctrl`/`Cmd`), green (`Alt`) |
 
 ---
 
-## Part 2 — ChessWink design rules
+## 3. Typography
 
-### Color and type
+- **Interface Sans:** Self-hosted **Plus Jakarta Sans Variable** (`--font-sans`) — tight display tracking (`-0.02em`), confident bold headings, high legibility at small card sizes.
+- **Technical Mono:** Self-hosted **JetBrains Mono Variable** (`--font-mono`) with `font-variant-numeric: tabular-nums` — used for clocks, centipawn evaluations, SAN move lists, ELO badges, room codes, and accuracy percentages.
 
-Use a charcoal canvas (`#111111`), raised graphite surfaces (`#222222`) and violet primary actions (`#6741FF`). Keep these colors stable across board changes. Use Plus Jakarta Sans for the interface and JetBrains Mono for clocks and move notation.
+| Role | Size | Weight | Font |
+| :--- | :--- | :--- | :--- |
+| Page Title (`h1`) | `clamp(24px, 3vw, 34px)` | `800` | Plus Jakarta Sans |
+| Card / Section Heading (`h2`) | `clamp(20px, 2vw, 28px)` | `780` | Plus Jakarta Sans |
+| Sub-section Label (`h3`) | `13–14px` | `700` | Plus Jakarta Sans |
+| Body & Coach Notes | `14–15px` (`line-height: 1.55`) | `500` | Plus Jakarta Sans |
+| Clocks, ELO, Eval, SAN | `12–18px` (`tabular-nums`) | `700–850` | JetBrains Mono |
 
-Classic green is the default board, with cream `#EBECD0` and green `#739552` squares. Offer Violet, Slate and Walnut alongside it. A player can choose Modern, Classic, Bold or Minimal pieces independently. Keep the preview, saved position and live board consistent.
+---
 
-### Navigation and hierarchy
+## 4. Pieces & Board Geometry
 
-- At desktop widths show a single rail. Pair the board with a task panel or move history. Keep opponent identity, turn and remaining time close to the position.
-- On phones use one compact header and reserve space for bottom navigation. Put the active game and Resume above goals. With no game in progress, lead with a playable daily puzzle.
-- During a game show only the match header and controls. Anchor the board when switching between Focus and Coach. Use both columns on short landscape screens.
-- Label the player's move separately from the bot reply. Keep phase estimates empty when there is no data.
+### 4.1 Piece Styles
+ChessWink supports four selectable vector piece styles (`Modern`, `Classic`, `Bold`, `Minimal`), sharing a consistent `96%` square-fill container so pieces remain bold and unmistakable on both mobile phones and desktop monitors:
+- **Modern** *(default)*: Clean, bold contemporary vector silhouettes with crisp dark rims and soft drop shadows.
+- **Classic**: Traditional Staunton tournament proportions with fine inner linework.
+- **Bold**: High-contrast, extra-chunky silhouettes tuned for fast blitz recognition.
+- **Minimal**: Streamlined geometric outlines with zero drop shadow.
 
-### Motion and interaction
+### 4.2 Coordinates & Arrows
+- **Corner Coordinates:** Rank numbers (`1–8`) sit top-right on the rightmost file; file letters (`a–h`) sit bottom-left on the bottom rank, color-matched to light/dark square contrast.
+- **Smart Tactical Arrows:** Straight vectors draw rounded shafts with proportional arrowheads; knight moves (`|Δcol| = 1, |Δrow| = 2` or vice versa) automatically render as **L-shaped elbow arrows** traveling 2 squares along the longer axis before turning 1 square into the target.
 
-- Slide a piece straight to its destination in 150 ms at standard speed or 85 ms on Fast. Track drags directly. Show destinations and a visible keyboard focus ring.
-- Open a completed match on the final position. On phones enlarge the board once when replay begins. Keep the timeline and previous, replay and next controls in reach.
-- Use move symbols alongside color. Limit celebrations to important replay moments. Respect the system motion preference and the in-app Reduced setting.
-- Test with keyboard, pointer and touch layouts. Check the home, in-game and review screens at 360 × 740, 540 × 934, 844 × 390 and 1440 × 900.
+---
+
+## 5. Move Classification System & Micro-Motion
+
+Every evaluated move is paired with a **custom vector SVG icon** inside a circular `40%`-square badge (`clamp(22px, 40%, 34px)`) with a `#151518` rim, positioned cleanly inside outer-rank/file boundaries so it never clips.
+
+| Classification | Vector Icon | Accent Color | Signature Board Animation |
+| :--- | :--- | :--- | :--- |
+| **Brilliant** | `!!` | Cyan (`--move-brilliant`) | Square wash + expanding halo + 6 diagonal sparkle rays + spring pop |
+| **Great** | `!` | Electric Blue (`--move-great`) | Concentric focus ring + upward snap pop |
+| **Best** | 5-point Star | Emerald (`--move-best`) | Soft sheen + rotational star settle |
+| **Book** | Open Book | Warm Bronze (`--move-book`) | Quiet spring settle (zero distraction in opening theory) |
+| **Good** | Checkmark | Sage Green (`--move-good`) | Clean spring settle |
+| **Inaccuracy** | `?!` | Warm Amber (`--move-inaccuracy`) | Playful rotational tilt (`-10° → +8° → -4° → 0°`) |
+| **Mistake** | `?` | Tangy Orange (`--move-mistake`) | Vertical dip-and-settle |
+| **Blunder** | `??` | Crimson (`--move-blunder`) | Crimson impact ring + horizontal micro-shake (`-6px → +6px → 0`) |
+| **Miss** | Cross (`×`) | Rose Coral (`--move-miss`) | Dashed fading ring + subtle shake |
+
+### Motion Speeds & Reduced-Motion Tiers
+- **Piece Glide:** `150 ms` ease-out (`Standard`), `85 ms` (`Fast`), or instant opacity cross-fade (`Reduced`).
+- **Drag Physics:** Pointer drags bind directly to GPU-accelerated `MotionValue` transforms (`0` React re-renders per frame) and drop cleanly with `0 ms` snap-in on release.
+- **Optimistic Multiplayer:** Friend-match moves animate locally the instant you release a piece, confirming asynchronously with the server and rolling back only on rejection.
+
+---
+
+## 6. Layout & Navigation Architecture
+
+### 6.1 Persistent Shell
+A single persistent shell mounts once in the root layout so navigation between **Home (`/`)**, **Bots (`/bots`)**, **Puzzles (`/puzzles`)**, **Friends (`/friends`)**, and **Games (`/games`)** never remounts chrome:
+- **Desktop (`> 900 px`):** Left navigation rail (`226 px`) with ChessWink brand emblem, primary `Play` launcher, 5 route links, and footer profile + settings trigger.
+- **Mobile (`≤ 900 px`):** Compact top header (brand, streak counter, settings) and a floating bottom pill dock (`Home · Bots · [Play] · Friends · Games`) with safe-area bottom clearance.
+- **Match & Review Routes (`/play`, `/play/[code]`, `/games?review=...`):** Full-bleed distraction-free canvas with no sidebar or bottom dock.
+
+### 6.2 Core Component Patterns
+- **Cards:** `22px` radius, `#212123` surface, `1px solid rgba(255, 255, 255, 0.065)` border.
+- **Controls:** Segmented pill toggles (`.segments`), 4-column dark time-control grids (`.time-grid`, 2-column on phones), and rounded bottom/center sheets (`Sheet`) for Settings, Play Hub, PGN Import, and Onboarding.
+- **Talking Bot Avatars:** Geometric color-coded bot emblems (`BotAvatar`) that animate dynamically across `idle`, `thinking` (scanning eyes + subtle pulse), `happy`, and `surprised` moods alongside contextual speech bubbles and a live engine badge (`Maia 3 · Human Neural Net` / `Stockfish 19 · N threads`).
+
+### 6.3 Post-Match Game Review
+- **Split-Area Advantage Graph:** Dual-tone white-vs-charcoal area chart (`0.00` dashed midline, clamped mate scores, glowing active-ply cursor dot, clickable critical-move markers, and live advantage badge).
+- **Summary Header:** Side-by-side White vs. Black accuracy cards with ChessWink's blunder-aware **Game Rating** estimate, **Key Moments** jump chips, material-based **Opening / Middlegame / Endgame** accuracy bars, **Show Best Line** multi-move PV playback, **Retry Mistakes**, and **Copy PGN / Copy FEN**.
+
+---
+
+## 7. Accessibility & Responsive Targets
+
+- **Keyboard Play:** Arrow keys traverse all 64 squares with a visible focus ring; `Enter` / `Space` selects and moves pieces; `Escape` cancels selection or premoves.
+- **Screen Readers:** Live `aria-live="polite"` announcements for moves, checks, turn status, coaching notes, and bot chatter; every square announces coordinate, piece color/type, legal-destination status, and check state.
+- **Verified Viewports:** Tested across desktop (`1280×800`, `1440×900`), mobile portrait (`360×740`, `390×844`), and mobile landscape (`844×390`).

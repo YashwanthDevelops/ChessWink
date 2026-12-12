@@ -36,6 +36,7 @@ type Props = {
   serverTime: number;
   connected: boolean;
   draftRef: ChatDraftRef;
+  onLatestMessage?: (msg: ChatMessage) => void;
   children?: ReactNode;
 };
 
@@ -128,7 +129,15 @@ function useThread({ room, seatToken, connected }: Props) {
 }
 
 export function FriendChat(props: Props) {
-  const { room, side, serverTime, children, connected, draftRef } = props;
+  const {
+    room,
+    side,
+    serverTime,
+    children,
+    connected,
+    draftRef,
+    onLatestMessage,
+  } = props;
   const { matchId } = room;
   const inline =
     useSyncExternalStore(subscribeViewport, hasRoomForTabs, () => false) &&
@@ -165,6 +174,12 @@ export function FriendChat(props: Props) {
       edit((current) => (current === draft.text ? "" : current));
     }
   }, [draftRef, matchId, messages]);
+  const newestMessage = messages.at(-1);
+  useEffect(() => {
+    if (newestMessage && onLatestMessage) {
+      onLatestMessage(newestMessage);
+    }
+  }, [newestMessage, onLatestMessage]);
   useEffect(() => {
     if (open && last) {
       setSeen(last);

@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -42,6 +42,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     [tourOpen, setTourOpen] = useState(false),
     path = usePathname(),
     s = useDesignStore();
+
+  useEffect(() => {
+    setPanel("");
+  }, [path]);
 
   const play = (
     <button className="primary play-btn" onClick={() => setPanel("play")}>

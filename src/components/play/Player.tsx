@@ -1,4 +1,5 @@
 "use client";
+import { AnimatePresence, motion } from "motion/react";
 import { ClockPill } from "@/components/ui/ClockPill";
 import { BotAvatar, type BotMood } from "@/components/chess/BotAvatar";
 import { useDesignStore } from "@/store/useDesignStore";
@@ -6,6 +7,7 @@ import { ChessPiece } from "@/components/chess/ChessPiece";
 import type { BotProfile } from "@/lib/tokens";
 import type { Side } from "@/store/useDesignStore";
 import type { PieceSymbol } from "chess.js";
+
 export function Player({
   name,
   side,
@@ -17,6 +19,7 @@ export function Player({
   advantage = 0,
   inc = 0,
   pulse = 0,
+  chatBubble = null,
 }: {
   name: string;
   side: Side;
@@ -28,6 +31,7 @@ export function Player({
   advantage?: number;
   inc?: number;
   pulse?: number;
+  chatBubble?: { id: string; text: string } | null;
 }) {
   const zen = useDesignStore((s) => s.zen);
   return (
@@ -47,10 +51,26 @@ export function Player({
           ) : (
             <span className="initial">{name[0]?.toUpperCase()}</span>
           )}
-          <span>
+          <span className="player-ident">
             <strong>{name}</strong>
             {bot && <small>{bot.elo}</small>}
           </span>
+          <AnimatePresence mode="wait">
+            {chatBubble && (
+              <motion.span
+                key={chatBubble.id}
+                className="player-chat-toast"
+                role="status"
+                aria-live="polite"
+                initial={{ opacity: 0, scale: 0.82, y: 6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.88, y: -4 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {chatBubble.text}
+              </motion.span>
+            )}
+          </AnimatePresence>
           <div className="material">
             {captured.map((type, i) => (
               <ChessPiece

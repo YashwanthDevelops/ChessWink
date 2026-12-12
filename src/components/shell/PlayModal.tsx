@@ -58,7 +58,7 @@ export function PlayModal({ close }: { close: () => void }) {
   return (
     <Sheet title="Play" close={close}>
       {s.active && (
-        <Link className="resume" href="/play?resume=1">
+        <Link className="resume" href="/play?resume=1" onClick={close}>
           Continue your game <ArrowRight />
         </Link>
       )}
@@ -76,7 +76,11 @@ export function PlayModal({ close }: { close: () => void }) {
             </small>
           </div>
         </div>
-        <Link className="primary" href={playUrl(bot.id, tc, mode)}>
+        <Link
+          className="primary"
+          href={playUrl(bot.id, tc, mode)}
+          onClick={close}
+        >
           Start playing <ArrowRight />
         </Link>
       </section>
@@ -109,11 +113,11 @@ export function PlayModal({ close }: { close: () => void }) {
         </div>
       </details>
       <div className="play-grid play-secondary">
-        <Link href="/puzzles">
+        <Link href="/puzzles" onClick={close}>
           Puzzles<small>Train tactics</small>
           <ChessPiece piece="wN" className="size-14" />
         </Link>
-        <Link href={playUrl(bot.id, "untimed", "coach")}>
+        <Link href={playUrl(bot.id, "untimed", "coach")} onClick={close}>
           Coach<small>Learn as you play</small>
           <BotAvatar
             bg="#75d7b4"
@@ -122,11 +126,11 @@ export function PlayModal({ close }: { close: () => void }) {
             className="rotate-12"
           />
         </Link>
-        <Link href="/bots">
+        <Link href="/bots" onClick={close}>
           Bots<small>Choose a rival</small>
           <BotAvatar bg="#ff795c" eyeColor="#301910" eyeStyle="angry" />
         </Link>
-        <Link href="/friends">
+        <Link href="/friends" onClick={close}>
           Friends<small>Invite or join</small>
           <UsersThree weight="fill" size={48} color="#c0b7ff" />
         </Link>

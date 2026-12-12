@@ -33,7 +33,6 @@ import {
   SummaryReviewPanel,
   Timeline,
 } from "@/components/play/SummaryReviewPanel";
-import { ContextualTip } from "@/components/play/ContextualTip";
 import {
   useDesignStore,
   type Side,
@@ -623,15 +622,6 @@ function Game({
                   <Play weight="fill" />
                   Return to live game
                 </button>
-              )}
-              {coach && (
-                <ContextualTip
-                  storageKey="chesswink-coach-tip-v1"
-                  title="Learn one move at a time"
-                >
-                  Play a move to see what it changed. Tap a move in the list to
-                  compare the position with the engine’s suggestion.
-                </ContextualTip>
               )}
               {!coach && !s.zen && s.botSpeech && (
                 <div className="bot-bubble" aria-live="polite">

@@ -6,7 +6,10 @@ import { Chess, type Square } from "chess.js";
 import {
   ArrowLeft,
   ArrowsClockwise,
+  CaretLeft,
+  CaretRight,
   Copy,
+  Play,
   SlidersHorizontal,
   Flag,
   Handshake,
@@ -58,6 +61,13 @@ export default function FriendRoom() {
     null,
   );
   const [reviewId, setReviewId] = useState<string | null>(null);
+  const [look, setLook] = useState<number | null>(null);
+  const [toastChat, setToastChat] = useState<{
+    id: string;
+    from: "w" | "b";
+    text: string;
+  } | null>(null);
+  const lastSeenChatId = useRef<string | null>(null);
   const [retry, again] = useState(0);
   const draftRef: ChatDraftRef = useRef(null);
   const [connected, setConnected] = useState(true);
@@ -201,8 +211,65 @@ export default function FriendRoom() {
   }, [game, save]);
   const displayFen = optimistic?.fen ?? room?.fen;
   const displayLastMove = optimistic?.lastMove ?? room?.lastMove ?? null;
+  const historyMoves = useMemo(() => {
+    const c = new Chess();
+    if (room?.pgn) {
+      try {
+        c.loadPgn(room.pgn);
+      } catch {
+        // fallback if pgn is empty
+      }
+    }
+    const list = c.history({ verbose: true });
+    if (optimistic && room && optimistic.basePly === room.ply) {
+      try {
+        const applied = c.move({
+          from: optimistic.lastMove.from,
+          to: optimistic.lastMove.to,
+          promotion: "q",
+        });
+        if (applied) list.push(applied);
+      } catch {
+        // ignore
+      }
+    }
+    return list;
+  }, [room, optimistic]);
+  const moveCount = historyMoves.length;
+  const view = look !== null ? Math.min(look, moveCount) : moveCount;
+  const live = look === null || view === moveCount;
+  const viewedMove = view > 0 ? historyMoves[view - 1] : null;
+  const boardFen = live
+    ? (displayFen ?? room?.fen ?? new Chess().fen())
+    : (viewedMove?.after ?? new Chess().fen());
+  const boardLastMove = live ? displayLastMove : viewedMove;
+
+  const toastTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  const handleLatestChat = useCallback(
+    (latestMsg: { id: string; from: "w" | "b"; text: string; at: number }) => {
+      if (latestMsg.id === lastSeenChatId.current) return;
+      lastSeenChatId.current = latestMsg.id;
+      if (Date.now() + offset.current - latestMsg.at > 8_000) return;
+      setToastChat({
+        id: latestMsg.id,
+        from: latestMsg.from,
+        text: latestMsg.text,
+      });
+      clearTimeout(toastTimer.current);
+      toastTimer.current = window.setTimeout(() => {
+        setToastChat((cur) => (cur?.id === latestMsg.id ? null : cur));
+      }, 4500);
+    },
+    [],
+  );
+
   const chess = useMemo(() => new Chess(displayFen), [displayFen]);
-  const material = useMemo(() => computeMaterial(chess), [chess]);
+  const material = useMemo(
+    () => computeMaterial(new Chess(boardFen)),
+    [boardFen],
+  );
   const send = useCallback(
     async (data: Record<string, unknown>) => {
       if (!seat?.seatToken) return;
@@ -347,12 +414,21 @@ export default function FriendRoom() {
   const bottom = (role === "b") !== flip ? "b" : "w";
   const moveList = (
     <div className="desktop-moves move-list friend-moves">
-      {room.pgn
-        .split("\n")
-        .filter((line) => !line.startsWith("["))
-        .join(" ")
-        .replace(/\*$/, "")
-        .trim() || "White to move"}
+      {!moveCount ? (
+        <p>White to move</p>
+      ) : (
+        historyMoves.map((m, i) => (
+          <button
+            key={i}
+            type="button"
+            aria-pressed={view === i + 1}
+            onClick={() => setLook(i + 1 === moveCount ? null : i + 1)}
+          >
+            {i % 2 === 0 && <small>{i / 2 + 1}.</small>}
+            {m.san}
+          </button>
+        ))
+      )}
     </div>
   );
   const chat =
@@ -365,6 +441,7 @@ export default function FriendRoom() {
         serverTime={time + offset.current}
         connected={connected}
         draftRef={draftRef}
+        onLatestMessage={handleLatestChat}
       >
         {playing ? moveList : null}
       </FriendChat>
@@ -410,6 +487,11 @@ export default function FriendRoom() {
         advantage={
           color === "w" ? material.whiteAdvantage : -material.whiteAdvantage
         }
+        chatBubble={
+          toastChat && toastChat.from === color
+            ? { id: toastChat.id, text: toastChat.text }
+            : null
+        }
       />
     );
   }
@@ -433,16 +515,21 @@ export default function FriendRoom() {
       <main className="match-body">
         <div className="game-board">
           {row(bottom === "w" ? "b" : "w")}
-          <div className="board-frame">
+          <div
+            className="board-frame"
+            onPointerDownCapture={() => {
+              if (!live) setLook(null);
+            }}
+          >
             <TempoBoard
-              fen={replay.before ?? displayFen ?? room.fen}
+              fen={replay.before ?? boardFen}
               orientation={bottom}
-              interactive={playing && turn === role}
-              allowPremove={playing && player}
+              interactive={live && playing && turn === role}
+              allowPremove={live && playing && player}
               premove={premove}
               onPremove={setPremove}
               allowedColor={role === "spectator" ? "both" : role}
-              lastMove={replay.before ? null : displayLastMove}
+              lastMove={replay.before ? null : boardLastMove}
               showLegalDots={s.showLegalDots}
               onMove={(from: Square, to: Square, promotion) =>
                 playMove(from, to, promotion)
@@ -465,15 +552,17 @@ export default function FriendRoom() {
           <aside className="match-panel">
             <div className="line">
               <strong aria-live="polite">
-                {room.status === "waiting"
-                  ? "Waiting for a friend"
-                  : !playing
-                    ? room.termination
-                    : !player
-                      ? "Spectating"
-                      : turn === role
-                        ? "Your move"
-                        : "Friend’s move"}
+                {!live
+                  ? `Reviewing move ${view}`
+                  : room.status === "waiting"
+                    ? "Waiting for a friend"
+                    : !playing
+                      ? room.termination
+                      : !player
+                        ? "Spectating"
+                        : turn === role
+                          ? "Your move"
+                          : "Friend’s move"}
               </strong>
               <span
                 className="engine-pill"
@@ -489,18 +578,15 @@ export default function FriendRoom() {
                 <ArrowsClockwise />
               </button>
             </div>
-            {room.lastEmote && Date.now() - room.lastEmote.at < 15_000 && (
-              <div className="bot-bubble" aria-live="polite">
-                <p>
-                  <strong>
-                    {room.lastEmote.from === "w"
-                      ? room.whiteName || "White"
-                      : room.blackName || "Black"}
-                    :
-                  </strong>{" "}
-                  {room.lastEmote.text}
-                </p>
-              </div>
+            {!live && (
+              <button
+                type="button"
+                className="primary w-full"
+                onClick={() => setLook(null)}
+              >
+                <Play weight="fill" />
+                Return to live game
+              </button>
             )}
             {room.status === "waiting" && (
               <button
@@ -539,47 +625,48 @@ export default function FriendRoom() {
               ))}
             {chat ?? (room.status !== "waiting" && moveList)}
             {player && playing && (
-              <>
-                <div className="key-moments" aria-label="Quick emotes">
-                  {["Good luck!", "Nice move!", "Oops!", "GG"].map((em) => (
-                    <button
-                      key={em}
-                      type="button"
-                      onClick={() =>
-                        void send({
-                          type: "action",
-                          action: "emote",
-                          emote: em,
-                        })
-                      }
-                    >
-                      {em}
-                    </button>
-                  ))}
-                </div>
-                <div className="match-controls">
-                  <button
-                    className="icon"
-                    aria-label="Resign"
-                    onClick={() => show("resign")}
-                  >
-                    <Flag />
+              <div className="match-controls">
+                <button
+                  className="icon"
+                  aria-label="Resign"
+                  title="Resign"
+                  onClick={() => show("resign")}
+                >
+                  <Flag />
+                </button>
+                <button
+                  className="icon"
+                  aria-label="Offer draw"
+                  title="Offer draw"
+                  disabled={!!room.drawOfferFrom}
+                  onClick={() => act("offerDraw")}
+                >
+                  <Handshake />
+                </button>
+                {room.whiteBaseMs > 0 && (
+                  <button className="sub" onClick={() => act("addTime")}>
+                    +15s
                   </button>
-                  <button
-                    className="icon"
-                    aria-label="Offer draw"
-                    disabled={!!room.drawOfferFrom}
-                    onClick={() => act("offerDraw")}
-                  >
-                    <Handshake />
-                  </button>
-                  {room.whiteBaseMs > 0 && (
-                    <button className="sub" onClick={() => act("addTime")}>
-                      Give 15s
-                    </button>
-                  )}
-                </div>
-              </>
+                )}
+                <button
+                  className="icon prev"
+                  aria-label="Previous move"
+                  disabled={view === 0}
+                  onClick={() => setLook(Math.max(0, view - 1))}
+                >
+                  <CaretLeft />
+                </button>
+                <button
+                  className="icon"
+                  aria-label="Next move"
+                  disabled={live}
+                  onClick={() =>
+                    setLook(view + 1 >= moveCount ? null : view + 1)
+                  }
+                >
+                  <CaretRight />
+                </button>
+              </div>
             )}
           </aside>
         )}

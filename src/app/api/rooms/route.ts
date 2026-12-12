@@ -6,7 +6,8 @@ export async function POST(req: Request) {
     const body = await req.json();
     const created = createRoom({
       creatorName: String(body.creatorName ?? "Player 1"),
-      side: body.side === "white" || body.side === "black" ? body.side : "random",
+      side:
+        body.side === "white" || body.side === "black" ? body.side : "random",
       whiteBaseSec: Number(body.whiteBaseSec ?? 180),
       blackBaseSec: Number(body.blackBaseSec ?? body.whiteBaseSec ?? 180),
       incSec: Number(body.incSec ?? 2),

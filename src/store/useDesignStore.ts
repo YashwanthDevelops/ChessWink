@@ -1,124 +1,181 @@
 "use client";
-
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { BoardThemeId, SummaryMode, UiThemeId } from "@/lib/tokens";
+import type { BoardThemeId } from "@/lib/tokens";
+import { localDay, stats, type Clock, type Mode } from "@/lib/game";
 import { soundEngine } from "@/lib/sound";
 
+export type Side = "w" | "b";
+export interface ActiveGame {
+  id: string;
+  botId: string;
+  player: Side;
+  mode: Mode;
+  coached: boolean;
+  tc: string;
+  pgn: string;
+  fen: string;
+  clocks: Clock[];
+}
 export interface SavedGameRecord {
   id: string;
   createdAt: number;
   mode: "bot" | "friend";
   opponentName: string;
-  opponentElo?: number;
   botId?: string;
-  playerColor: "w" | "b";
+  playerColor: Side;
   result: "win" | "loss" | "draw";
   termination: string;
   timeControlLabel: string;
-  summaryModeUsed: "focus" | "coach";
+  lesson?: string;
+  summaryModeUsed: Mode;
   pgn: string;
-  playerAccuracy: number;
-  opponentAccuracy: number;
-  estimatedElo: number;
-  openingName: string;
-  brilliants: number;
-  blunders: number;
+  fen?: string;
 }
-
-interface DesignState {
-  boardTheme: BoardThemeId;
-  uiTheme: UiThemeId;
-  summaryMode: SummaryMode;
-  soundEnabled: boolean;
-  showLegalDots: boolean;
-  reduceMotionPreview: boolean;
+export const defaults = {
+  boardTheme: "sage" as BoardThemeId,
+  pieceSet: "Modern" as "Modern" | "Classic" | "Bold" | "Minimal",
+  speed: "Standard" as "Standard" | "Fast" | "Reduced",
+  soundEnabled: true,
+  moveSounds: true,
+  captureSounds: true,
+  showLegalDots: true,
+  showThreats: false,
+  coordinates: true,
+  highlights: true,
+  zen: false,
+  celebrations: true,
+};
+type Preferences = typeof defaults;
+type Activity = Record<number, { games: number; puzzles: string[] }>;
+interface State extends Preferences {
   displayName: string;
-  /** Bot progression crowns: botId -> gold (Focus win) | silver (Coach win) */
-  botCrowns: Record<string, "gold" | "silver">;
+  active: ActiveGame | null;
+  savedGames: SavedGameRecord[];
+  activity: Activity;
   puzzlesSolvedToday: number;
   gamesPlayedThisWeek: number;
   streakDays: number;
-  savedGames: SavedGameRecord[];
-
-  setBoardTheme: (theme: BoardThemeId) => void;
-  setUiTheme: (theme: UiThemeId) => void;
-  setSummaryMode: (mode: SummaryMode) => void;
-  setSoundEnabled: (enabled: boolean) => void;
-  setShowLegalDots: (show: boolean) => void;
-  setReduceMotionPreview: (reduced: boolean) => void;
-  setDisplayName: (name: string) => void;
-  recordBotCrown: (botId: string, crown: "gold" | "silver") => void;
-  incrementPuzzlesSolved: () => void;
-  saveCompletedGame: (record: SavedGameRecord) => void;
+  day: number;
+  puzzleRating: number;
+  puzzleRushBest: number;
+  botCrowns: Record<string, "gold" | "silver">;
+  configure: (p: Partial<Preferences>) => void;
+  setDisplayName: (s: string) => void;
+  setActive: (game: ActiveGame | null) => void;
+  refresh: () => void;
+  solve: (id: string) => void;
+  recordPuzzleResult: (puzzleRating: number, solved: boolean) => number;
+  recordRushScore: (score: number) => void;
+  setLesson: (id: string, lesson: string) => void;
+  saveCompletedGame: (g: SavedGameRecord) => void;
 }
-
-export const useDesignStore = create<DesignState>()(
+function activityForDay(activity: Activity, puzzle?: string) {
+  const day = localDay();
+  const old = activity[day] ?? { games: 0, puzzles: [] };
+  const next = {
+    ...activity,
+    [day]: puzzle
+      ? { ...old, puzzles: [...new Set([...old.puzzles, puzzle])] }
+      : { ...old, games: old.games + 1 },
+  };
+  return { activity: next, day, ...stats(next, day) };
+}
+export const useDesignStore = create<State>()(
   persist(
     (set) => ({
-      boardTheme: "taketake",
-      uiTheme: "dark",
-      summaryMode: "hidden",
-      soundEnabled: true,
-      showLegalDots: true,
-      reduceMotionPreview: false,
-      displayName: "Yashwanth",
-      botCrowns: {},
-      puzzlesSolvedToday: 2,
-      gamesPlayedThisWeek: 1,
-      streakDays: 1,
+      ...defaults,
+      displayName: "Guest",
+      active: null,
       savedGames: [],
-
-      setBoardTheme: (boardTheme) => {
-        soundEngine.play("click");
-        set({ boardTheme });
-      },
-      setUiTheme: (uiTheme) => {
-        soundEngine.play("click");
-        set({ uiTheme });
-      },
-      setSummaryMode: (summaryMode) => {
-        soundEngine.play("click");
-        set({ summaryMode });
-      },
-      setSoundEnabled: (soundEnabled) => {
-        soundEngine.setMuted(!soundEnabled);
-        if (soundEnabled) soundEngine.play("click");
-        set({ soundEnabled });
-      },
-      setShowLegalDots: (showLegalDots) => {
-        soundEngine.play("click");
-        set({ showLegalDots });
-      },
-      setReduceMotionPreview: (reduceMotionPreview) => {
-        soundEngine.play("click");
-        set({ reduceMotionPreview });
-      },
-      setDisplayName: (displayName) => set({ displayName }),
-      recordBotCrown: (botId, crown) =>
-        set((state) => {
-          const prev = state.botCrowns[botId];
-          // Gold beats Silver; never downgrade Gold to Silver
-          const next = prev === "gold" ? "gold" : crown;
-          return { botCrowns: { ...state.botCrowns, [botId]: next } };
+      activity: {},
+      day: localDay(),
+      ...stats({}),
+      puzzleRating: 900,
+      puzzleRushBest: 0,
+      botCrowns: {},
+      configure: (p) =>
+        set((s) => {
+          soundEngine.configure({ ...s, ...p });
+          return p;
         }),
-      incrementPuzzlesSolved: () =>
-        set((state) => ({
-          puzzlesSolvedToday: state.puzzlesSolvedToday + 1,
+      setDisplayName: (name) =>
+        set({ displayName: name.trim().slice(0, 20) || "Guest" }),
+      setActive: (active) => set({ active }),
+      refresh: () => set((s) => ({ day: localDay(), ...stats(s.activity) })),
+      solve: (id) => set((s) => activityForDay(s.activity, id)),
+      recordPuzzleResult: (targetRating, solved) => {
+        let delta = 0;
+        set((s) => {
+          const current = s.puzzleRating || 900;
+          const expected =
+            1 / (1 + Math.pow(10, (targetRating - current) / 400));
+          const k = 32;
+          delta = Math.round(k * ((solved ? 1 : 0) - expected));
+          if (solved && delta < 5) delta = 5;
+          if (!solved && delta > -5) delta = -5;
+          const next = Math.max(400, Math.min(2400, current + delta));
+          return { puzzleRating: next };
+        });
+        return delta;
+      },
+      recordRushScore: (score) =>
+        set((s) => ({
+          puzzleRushBest: Math.max(s.puzzleRushBest || 0, score),
         })),
-      saveCompletedGame: (record) =>
-        set((state) => ({
-          savedGames: [record, ...state.savedGames.filter((g) => g.id !== record.id)].slice(0, 40),
-          gamesPlayedThisWeek: state.gamesPlayedThisWeek + 1,
+      setLesson: (id, lesson) =>
+        set((s) => ({
+          savedGames: s.savedGames.map((g) =>
+            g.id === id ? { ...g, lesson } : g,
+          ),
         })),
+      saveCompletedGame: (g) =>
+        set((s) => {
+          if (s.savedGames.some((saved) => saved.id === g.id)) return s;
+          const botCrowns = { ...s.botCrowns };
+          if (g.botId && g.result === "win" && botCrowns[g.botId] !== "gold")
+            botCrowns[g.botId] =
+              g.summaryModeUsed === "focus" ? "gold" : "silver";
+          return {
+            ...activityForDay(s.activity),
+            savedGames: [g, ...s.savedGames].slice(0, 40),
+            botCrowns,
+            active: s.active?.id === g.id ? null : s.active,
+          };
+        }),
     }),
     {
       name: "tempo-app-state-v2",
+      version: 3,
+      skipHydration: true,
+      migrate: (raw) => {
+        const old = raw as Partial<State>;
+        const games = old.savedGames ?? [];
+        const activity: Activity = {};
+        for (const g of games) {
+          const day = localDay(new Date(g.createdAt));
+          (activity[day] ??= { games: 0, puzzles: [] }).games++;
+        }
+        return {
+          ...defaults,
+          boardTheme: old.boardTheme ?? "sage",
+          soundEnabled: old.soundEnabled ?? true,
+          showLegalDots: old.showLegalDots ?? true,
+          savedGames: games,
+          botCrowns: old.botCrowns ?? {},
+          activity,
+          displayName:
+            old.displayName === "Yashwanth"
+              ? "Guest"
+              : old.displayName || "Guest",
+        };
+      },
       onRehydrateStorage: () => (state) => {
         if (state) {
-          soundEngine.setMuted(!state.soundEnabled);
+          soundEngine.configure(state);
+          state.refresh();
         }
       },
-    }
-  )
+    },
+  ),
 );

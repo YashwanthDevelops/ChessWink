@@ -27,7 +27,7 @@ export function Card({
         PAD_CLASSES[padding],
         interactive &&
           "transition-[border-color,transform,background-color] duration-150 hover:border-[var(--border-strong)] hover:-translate-y-[1px]",
-        className
+        className,
       )}
       {...props}
     >

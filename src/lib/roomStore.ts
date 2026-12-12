@@ -1,3 +1,7 @@
+import { randomBytes, randomInt } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { Chess, type Square } from "chess.js";
 
 export interface RoomPlayer {
@@ -8,6 +12,7 @@ export interface RoomPlayer {
 
 export interface MultiplayerRoom {
   code: string;
+  matchId: string;
   createdAt: number;
   status: "waiting" | "playing" | "finished";
   whiteBaseMs: number;
@@ -32,6 +37,7 @@ export interface MultiplayerRoom {
 
 export interface PublicRoomSnapshot {
   code: string;
+  matchId: string;
   status: MultiplayerRoom["status"];
   whiteBaseMs: number;
   blackBaseMs: number;
@@ -55,40 +61,82 @@ export interface PublicRoomSnapshot {
 
 type Listener = (snapshot: PublicRoomSnapshot) => void;
 
-interface GlobalStore {
-  rooms: Map<string, MultiplayerRoom>;
-  listeners: Map<string, Set<Listener>>;
-}
-
-const g = globalThis as unknown as { __tempoRoomStore?: GlobalStore };
-if (!g.__tempoRoomStore) {
-  g.__tempoRoomStore = {
-    rooms: new Map(),
-    listeners: new Map(),
-  };
-}
-const store = g.__tempoRoomStore;
-
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function genCode(): string {
-  let out = "";
-  for (let i = 0; i < 6; i++) {
-    out += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
-  }
-  return out;
-}
-
-function genToken(): string {
-  return (
-    Math.random().toString(36).slice(2) +
-    Date.now().toString(36) +
-    Math.random().toString(36).slice(2)
+const state = globalThis as typeof globalThis & { chesswinkDb?: DatabaseSync };
+const expiry = 7 * 24 * 60 * 60 * 1000;
+function database() {
+  if (state.chesswinkDb) return state.chesswinkDb;
+  const dir =
+    process.env.CHESSWINK_ROOM_DIR || join(process.cwd(), ".chesswink");
+  mkdirSync(dir, { recursive: true });
+  const SQLite = process.getBuiltinModule(
+    "node:sqlite",
+  ) as typeof import("node:sqlite");
+  const db = new SQLite.DatabaseSync(join(dir, "rooms.sqlite"));
+  db.exec(
+    "PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, body TEXT, updated INTEGER, version INTEGER)",
   );
+  state.chesswinkDb = db;
+  db.prepare("DELETE FROM rooms WHERE updated < ?").run(Date.now() - expiry);
+  // Re-arm clocks after a restart, even before both clients reconnect.
+  for (const row of db
+    .prepare(
+      "SELECT body FROM rooms WHERE json_extract(body,'$.status')='playing'",
+    )
+    .all())
+    schedule(JSON.parse(String(row.body)));
+  return db;
+}
+function atomic<T>(operation: () => T) {
+  const db = database();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = operation();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const listeners = new Map<string, Set<Listener>>();
+function schedule(room: MultiplayerRoom) {
+  clearTimeout(timers.get(room.code));
+  timers.delete(room.code);
+  if (room.status !== "playing" || room.turnStartedAt === null) return;
+  const ms = room.fen.split(" ")[1] === "w" ? room.whiteMs : room.blackMs;
+  const timer = setTimeout(
+    () =>
+      atomic(() => {
+        timers.delete(room.code);
+        const current = load(room.code);
+        if (!current) return;
+        if (current.status !== "playing") return;
+        syncClocks(current, Date.now());
+        if (String(current.status) === "finished") broadcast(current);
+        else schedule(current);
+      }),
+    Math.max(1, room.turnStartedAt + ms - Date.now() + 1),
+  );
+  timer.unref();
+  timers.set(room.code, timer);
+}
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function genCode() {
+  return Array.from(
+    { length: 6 },
+    () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)],
+  ).join("");
+}
+function genToken() {
+  return randomBytes(24).toString("hex");
 }
 
 export function normalizeCode(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+  return raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 6);
 }
 
 function syncClocks(room: MultiplayerRoom, now: number) {
@@ -126,6 +174,7 @@ export function toPublicSnapshot(room: MultiplayerRoom): PublicRoomSnapshot {
   syncClocks(room, now);
   return {
     code: room.code,
+    matchId: room.matchId,
     status: room.status,
     whiteBaseMs: room.whiteBaseMs,
     blackBaseMs: room.blackBaseMs,
@@ -149,36 +198,75 @@ export function toPublicSnapshot(room: MultiplayerRoom): PublicRoomSnapshot {
 }
 
 function broadcast(room: MultiplayerRoom) {
-  const set = store.listeners.get(room.code);
-  if (!set || set.size === 0) return;
   const snap = toPublicSnapshot(room);
-  for (const fn of set) {
-    try {
-      fn(snap);
-    } catch {
-      // ignore disconnected listener
-    }
-  }
+  database()
+    .prepare(
+      "INSERT INTO rooms VALUES(?,?,?,1) ON CONFLICT(code) DO UPDATE SET body=excluded.body,updated=excluded.updated,version=rooms.version+1",
+    )
+    .run(room.code, JSON.stringify(room), Date.now());
+  schedule(room);
+  for (const fn of listeners.get(room.code) ?? []) fn(snap);
 }
-
-export function subscribeRoom(code: string, listener: Listener): () => void {
-  const norm = normalizeCode(code);
-  let set = store.listeners.get(norm);
-  if (!set) {
-    set = new Set();
-    store.listeners.set(norm, set);
-  }
-  set.add(listener);
+export function subscribeRoom(raw: string, fn: Listener) {
+  const code = normalizeCode(raw);
+  const set = listeners.get(code) ?? new Set<Listener>();
+  listeners.set(code, set);
+  let previous = "";
+  const send = (snap: PublicRoomSnapshot) => {
+    const key = JSON.stringify([
+      snap.matchId,
+      snap.ply,
+      snap.status,
+      snap.drawOfferFrom,
+      snap.rematchVotes,
+      snap.turnStartedAt === null
+        ? [snap.whiteMs, snap.blackMs]
+        : snap.turnStartedAt +
+          (snap.fen.split(" ")[1] === "w" ? snap.whiteMs : snap.blackMs),
+    ]);
+    if (key !== previous) {
+      previous = key;
+      fn(snap);
+    }
+  };
+  set.add(send);
+  // Also observe writes from other processes serving this same SQLite file.
+  const version = () =>
+    database().prepare("SELECT version FROM rooms WHERE code=?").get(code)
+      ?.version;
+  let last = version();
+  const poll = setInterval(() => {
+    const next = version();
+    if (next !== last) {
+      last = next;
+      const r = getRoom(code);
+      if (r) send(toPublicSnapshot(r));
+    }
+  }, 300);
+  poll.unref();
   return () => {
-    set?.delete(listener);
+    clearInterval(poll);
+    set.delete(send);
+    if (!set.size) listeners.delete(code);
   };
 }
-
-export function getRoom(rawCode: string): MultiplayerRoom | null {
-  return store.rooms.get(normalizeCode(rawCode)) ?? null;
+function load(raw: string): MultiplayerRoom | null {
+  const row = database()
+    .prepare("SELECT body FROM rooms WHERE code=? AND updated>=?")
+    .get(normalizeCode(raw), Date.now() - expiry);
+  return row ? JSON.parse(String(row.body)) : null;
 }
-
-export function createRoom(params: {
+export function getRoom(raw: string) {
+  return atomic(() => {
+    const r = load(raw);
+    if (r && r.status === "playing") {
+      syncClocks(r, Date.now());
+      if (String(r.status) === "finished") broadcast(r);
+    }
+    return r;
+  });
+}
+function create(params: {
   creatorName: string;
   side: "white" | "black" | "random";
   whiteBaseSec: number;
@@ -187,7 +275,7 @@ export function createRoom(params: {
   timeControlLabel: string;
 }): { room: PublicRoomSnapshot; seatToken: string; color: "w" | "b" } {
   let code = genCode();
-  while (store.rooms.has(code)) code = genCode();
+  while (load(code)) code = genCode();
 
   const color: "w" | "b" =
     params.side === "white"
@@ -208,6 +296,7 @@ export function createRoom(params: {
   const chess = new Chess();
   const room: MultiplayerRoom = {
     code,
+    matchId: genToken(),
     createdAt: Date.now(),
     status: "waiting",
     whiteBaseMs: Math.max(0, params.whiteBaseSec * 1000),
@@ -229,44 +318,61 @@ export function createRoom(params: {
     rematchVotes: [],
   };
 
-  store.rooms.set(code, room);
+  database()
+    .prepare("DELETE FROM rooms WHERE updated<?")
+    .run(Date.now() - expiry);
+  broadcast(room);
   return { room: toPublicSnapshot(room), seatToken: token, color };
 }
 
-export function joinRoom(
+function enter(
   rawCode: string,
   joinerName: string,
-  existingToken?: string | null
+  existingToken?: string | null,
 ): {
   room: PublicRoomSnapshot;
   seatToken: string | null;
   role: "w" | "b" | "spectator";
 } | null {
-  const room = getRoom(rawCode);
+  const room = load(rawCode);
   if (!room) return null;
 
   // Seamless reconnect via anonymous seatToken
   if (existingToken) {
     if (room.white?.token === existingToken) {
       room.white.connected = true;
-      return { room: toPublicSnapshot(room), seatToken: existingToken, role: "w" };
+      return {
+        room: toPublicSnapshot(room),
+        seatToken: existingToken,
+        role: "w",
+      };
     }
     if (room.black?.token === existingToken) {
       room.black.connected = true;
-      return { room: toPublicSnapshot(room), seatToken: existingToken, role: "b" };
+      return {
+        room: toPublicSnapshot(room),
+        seatToken: existingToken,
+        role: "b",
+      };
     }
   }
 
   const safeName = joinerName.trim().slice(0, 20) || "Friend";
   if (!room.white) {
-    const token = genToken();
+    const token =
+      existingToken && /^[a-f0-9]{48}$/.test(existingToken)
+        ? existingToken
+        : genToken();
     room.white = { token, name: safeName, connected: true };
     if (room.black) room.status = "playing";
     broadcast(room);
     return { room: toPublicSnapshot(room), seatToken: token, role: "w" };
   }
   if (!room.black) {
-    const token = genToken();
+    const token =
+      existingToken && /^[a-f0-9]{48}$/.test(existingToken)
+        ? existingToken
+        : genToken();
     room.black = { token, name: safeName, connected: true };
     if (room.white) room.status = "playing";
     broadcast(room);
@@ -277,29 +383,49 @@ export function joinRoom(
   return { room: toPublicSnapshot(room), seatToken: null, role: "spectator" };
 }
 
-function resolveSeat(room: MultiplayerRoom, token?: string | null): "w" | "b" | null {
+function resolveSeat(
+  room: MultiplayerRoom,
+  token?: string | null,
+): "w" | "b" | null {
   if (!token) return null;
   if (room.white?.token === token) return "w";
   if (room.black?.token === token) return "b";
   return null;
 }
 
-export function applyRoomMove(params: {
+function move(params: {
   code: string;
   seatToken: string;
   from: Square;
   to: Square;
   promotion?: "q" | "r" | "b" | "n";
+  clientRttMs?: number;
 }): { ok: true; room: PublicRoomSnapshot } | { ok: false; error: string } {
-  const room = getRoom(params.code);
+  const room = load(params.code);
   if (!room) return { ok: false, error: "Room not found" };
-  if (room.status !== "playing") return { ok: false, error: "Game is not active" };
+  if (room.status !== "playing")
+    return { ok: false, error: "Game is not active" };
 
   const seat = resolveSeat(room, params.seatToken);
   if (!seat) return { ok: false, error: "Spectators cannot move" };
 
   const now = Date.now();
-  syncClocks(room, now);
+  // Capped RTT lag compensation: credits at most one-way network latency (<= 400ms),
+  // never exceeding actual elapsed time on the player's turn.
+  const safeRtt =
+    typeof params.clientRttMs === "number" &&
+    Number.isFinite(params.clientRttMs)
+      ? Math.max(0, Math.min(1000, Math.round(params.clientRttMs)))
+      : 0;
+  const turnElapsed =
+    room.turnStartedAt !== null ? Math.max(0, now - room.turnStartedAt) : 0;
+  const lagCompMs = Math.min(Math.round(safeRtt / 2), 400, turnElapsed);
+  const effectiveNow =
+    room.turnStartedAt !== null
+      ? Math.max(room.turnStartedAt, now - lagCompMs)
+      : now;
+
+  syncClocks(room, effectiveNow);
   if (room.status !== "playing") {
     broadcast(room);
     return { ok: false, error: "Clock expired" };
@@ -367,12 +493,18 @@ export function applyRoomMove(params: {
   return { ok: true, room: toPublicSnapshot(room) };
 }
 
-export function applyRoomAction(params: {
+function action(params: {
   code: string;
   seatToken: string;
-  action: "resign" | "offerDraw" | "acceptDraw" | "declineDraw" | "addTime" | "rematch";
+  action:
+    | "resign"
+    | "offerDraw"
+    | "acceptDraw"
+    | "declineDraw"
+    | "addTime"
+    | "rematch";
 }): { ok: true; room: PublicRoomSnapshot } | { ok: false; error: string } {
-  const room = getRoom(params.code);
+  const room = load(params.code);
   if (!room) return { ok: false, error: "Room not found" };
   const seat = resolveSeat(room, params.seatToken);
   if (!seat) return { ok: false, error: "Not seated in room" };
@@ -396,7 +528,11 @@ export function applyRoomAction(params: {
       room.drawOfferFrom = null;
       break;
     case "acceptDraw":
-      if (room.status === "playing" && room.drawOfferFrom && room.drawOfferFrom !== seat) {
+      if (
+        room.status === "playing" &&
+        room.drawOfferFrom &&
+        room.drawOfferFrom !== seat
+      ) {
         room.status = "finished";
         room.winner = "draw";
         room.termination = "Draw by agreement";
@@ -406,7 +542,10 @@ export function applyRoomAction(params: {
       break;
     case "addTime":
       // Friendly Chess.com/Lichess +15s gift to opponent's clock!
-      if (room.status === "playing" && (room.whiteBaseMs > 0 || room.blackBaseMs > 0)) {
+      if (
+        room.status === "playing" &&
+        (room.whiteBaseMs > 0 || room.blackBaseMs > 0)
+      ) {
         if (seat === "w") room.blackMs += 15_000;
         else room.whiteMs += 15_000;
       }
@@ -422,6 +561,7 @@ export function applyRoomAction(params: {
           room.white = room.black;
           room.black = prevWhite;
           const fresh = new Chess();
+          room.matchId = genToken();
           room.fen = fresh.fen();
           room.pgn = "";
           room.ply = 0;
@@ -441,4 +581,20 @@ export function applyRoomAction(params: {
 
   broadcast(room);
   return { ok: true, room: toPublicSnapshot(room) };
+}
+
+export function createRoom(params: Parameters<typeof create>[0]) {
+  for (const n of [params.whiteBaseSec, params.blackBaseSec, params.incSec])
+    if (!Number.isInteger(n) || n < 0 || n > 86400)
+      throw Error("Invalid clock");
+  return atomic(() => create(params));
+}
+export function joinRoom(...args: Parameters<typeof enter>) {
+  return atomic(() => enter(...args));
+}
+export function applyRoomMove(params: Parameters<typeof move>[0]) {
+  return atomic(() => move(params));
+}
+export function applyRoomAction(params: Parameters<typeof action>[0]) {
+  return atomic(() => action(params));
 }

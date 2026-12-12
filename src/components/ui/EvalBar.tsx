@@ -43,7 +43,7 @@ export function EvalBar({ evalPawns, mateLabel, className }: EvalBarProps) {
       className={cn(
         "relative w-7 sm:w-8 overflow-hidden rounded-[var(--radius-sm)] select-none shrink-0",
         "bg-[var(--eval-black)] border border-[var(--border-strong)] shadow-inner",
-        className
+        className,
       )}
     >
       {/* White advantage fill rising from bottom */}
@@ -62,7 +62,7 @@ export function EvalBar({ evalPawns, mateLabel, className }: EvalBarProps) {
           "pointer-events-none absolute inset-x-0 text-center font-mono text-[10px] font-bold tabular-nums leading-none tracking-tight",
           whiteWinning
             ? "bottom-1.5 text-[var(--eval-white-ink)]"
-            : "top-1.5 text-[var(--eval-black-ink)]"
+            : "top-1.5 text-[var(--eval-black-ink)]",
         )}
       >
         {formatted}

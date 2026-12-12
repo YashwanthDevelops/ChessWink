@@ -3,7 +3,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Clock } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
-import { SPRINGS, getTieredTransition } from "@/lib/motion";
 import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider";
 
 export interface ClockPillProps {
@@ -50,14 +49,14 @@ export function ClockPill({
             ? "bg-[var(--clock-danger-bg)] text-[var(--clock-danger-ink)] border-transparent"
             : active
               ? "bg-[var(--clock-active-bg)] text-[var(--clock-active-ink)] border-transparent shadow-sm"
-              : "bg-[var(--clock-idle-bg)] text-[var(--clock-idle-ink)] border-[var(--border-subtle)]"
+              : "bg-[var(--clock-idle-bg)] text-[var(--clock-idle-ink)] border-[var(--border-subtle)]",
         )}
       >
         <Clock
           weight={active ? "fill" : "bold"}
           className={cn(
             "size-4 shrink-0 transition-opacity",
-            active ? "opacity-90" : "opacity-50"
+            active ? "opacity-90" : "opacity-50",
           )}
           aria-hidden="true"
         />
@@ -69,10 +68,16 @@ export function ClockPill({
         {incrementSec > 0 && incrementPulseKey > 0 && (
           <motion.span
             key={incrementPulseKey}
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.85 }}
-            animate={reduced ? { opacity: 1 } : { opacity: 1, y: -14, scale: 1 }}
+            initial={
+              reduced ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.85 }
+            }
+            animate={
+              reduced
+                ? { opacity: [1, 1, 0] }
+                : { opacity: [0, 1, 1, 0], y: -14, scale: 1 }
+            }
             exit={{ opacity: 0, y: reduced ? 0 : -22 }}
-            transition={getTieredTransition(SPRINGS.badgePop, reduced)}
+            transition={{ duration: 0.85, ease: "easeOut" }}
             className="pointer-events-none absolute -top-1 right-1 font-mono text-xs font-extrabold tabular-nums"
             style={{ color: "var(--clock-increment-ink)" }}
           >

@@ -70,7 +70,7 @@ export const SPRINGS = {
 
 export function getTieredTransition(
   normal: Transition,
-  reduced: boolean
+  reduced: boolean,
 ): Transition {
   return reduced ? SPRINGS.reducedFade : normal;
 }

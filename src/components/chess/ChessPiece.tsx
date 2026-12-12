@@ -1,4 +1,6 @@
+"use client";
 import * as React from "react";
+import { useDesignStore } from "@/store/useDesignStore";
 
 export type PieceColor = "w" | "b";
 export type PieceType = "k" | "q" | "r" | "b" | "n" | "p";
@@ -6,6 +8,7 @@ export type PieceCode = `${PieceColor}${Uppercase<PieceType>}`;
 
 export interface ChessPieceProps {
   piece: PieceCode;
+  variant?: "Modern" | "Classic" | "Bold" | "Minimal";
   className?: string;
 }
 
@@ -13,24 +16,112 @@ export interface ChessPieceProps {
  * Bold, chunky Neo-Staunton vector pieces sized for Take Take Take mobile & desktop clarity.
  * Tight viewBox (4.5 4.5 36 36) + bold 2.0 stroke ensures crisp ~88% square fill.
  */
-export function ChessPiece({ piece, className }: ChessPieceProps) {
+export function ChessPiece({ piece, className, variant }: ChessPieceProps) {
+  const set = useDesignStore((s) => variant ?? s.pieceSet);
   const isWhite = piece[0] === "w";
   const type = piece[1].toLowerCase() as PieceType;
 
   const fill = isWhite ? "var(--piece-white-fill)" : "var(--piece-black-fill)";
-  const stroke = isWhite ? "var(--piece-white-stroke)" : "var(--piece-black-stroke)";
-  const detail = isWhite ? "var(--piece-white-stroke)" : "var(--piece-black-detail)";
-  const shade = isWhite ? "var(--piece-white-shade)" : "var(--piece-black-shade)";
+  const stroke = isWhite
+    ? "var(--piece-white-stroke)"
+    : "var(--piece-black-stroke)";
+  const detail = isWhite
+    ? "var(--piece-white-stroke)"
+    : "var(--piece-black-detail)";
+  const shade = isWhite
+    ? "var(--piece-white-shade)"
+    : "var(--piece-black-shade)";
+
+  if (set !== "Classic") {
+    const minimal = set === "Minimal",
+      bold = set === "Bold";
+    const shapes = {
+      p: "M14 37v-3c0-2 2-3 4-4l2-8a7 7 0 1 1 8 0l2 8c2 1 4 2 4 4v3l2 3H12z",
+      r: "M10 8h7v6h4V8h6v6h4V8h7v11l-5 4 1 10 4 3v4H10v-4l4-3 1-10-5-4z",
+      n: "M10 40v-4c0-5 6-7 11-10l3-6-9 6-6-1-2-5 9-9V5l6 4 4-3 1 4c10 4 12 12 11 24l2 6z",
+      b: "M10 40v-4l8-4 1-5c-4-2-6-6-4-10 1-3 5-7 9-11l4 5-6 9 9-6c5 6 2 11-2 13l1 5 8 4v4z",
+      q: "M11 40v-4l3-4-6-19 10 10 6-15 6 15 10-10-6 19 3 4v4z",
+      k: "M13 40v-5l2-3C8 26 6 21 10 17c4-4 9-1 14 4 5-5 10-8 14-4 4 4 2 9-5 15l2 3v5z",
+    };
+    const edge = isWhite ? "#282633" : "#16151e";
+    const ink = isWhite ? "#fff" : bold ? "#21212b" : "#373543";
+    const line = isWhite ? "#302f3b" : "#16151e";
+    return (
+      <svg
+        viewBox="0 0 48 48"
+        className={className}
+        aria-hidden="true"
+        style={{
+          filter: minimal ? "none" : "drop-shadow(0 1px 0 rgb(0 0 0 / .16))",
+        }}
+      >
+        <g
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          fill={ink}
+          stroke={edge}
+          strokeWidth={bold ? 3 : 1.85}
+        >
+          {type === "k" && <path d="M24 19V6M19 11h10" strokeWidth="4" />}
+          {!isWhite && !minimal && (
+            <path
+              d={shapes[type]}
+              stroke="white"
+              opacity=".35"
+              strokeWidth={bold ? 5 : 4}
+            />
+          )}
+          <path d={shapes[type]} />
+          {type === "q" &&
+            [
+              [8, 12],
+              [24, 8],
+              [40, 12],
+            ].map(([x, y]) => <circle key={x} cx={x} cy={y} r="2.7" />)}
+          {type === "n" && (
+            <>
+              <path
+                d="M16 16l3-1"
+                stroke={isWhite ? edge : "#efedf4"}
+                strokeWidth="2.2"
+              />
+              {!minimal && (
+                <path d="M29 15q6 6 5 16" stroke={line} fill="none" />
+              )}
+            </>
+          )}
+          {!minimal && (
+            <path
+              d={
+                type === "r"
+                  ? "M15 23h18M14 33h20"
+                  : type === "p"
+                    ? "M18 30h12"
+                    : type === "n"
+                      ? "M11 35h27"
+                      : type === "k"
+                        ? "M15 32q9-4 18 0"
+                        : type === "b"
+                          ? "M19 28h10M18 32h12"
+                          : "M14 32h20"
+              }
+              stroke={line}
+              strokeWidth={bold ? 2.2 : 1.6}
+              fill="none"
+            />
+          )}
+        </g>
+      </svg>
+    );
+  }
 
   return (
     <svg
-      viewBox="4.5 4.5 36 36"
+      viewBox="2 2 41 41"
       className={className}
       aria-hidden="true"
       style={{
-        filter: isWhite
-          ? "drop-shadow(0 2px 2px rgba(0,0,0,0.32))"
-          : "drop-shadow(0 2px 3px rgba(0,0,0,0.42))",
+        filter: "drop-shadow(0 1px 0 rgba(0,0,0,.15))",
       }}
     >
       {type === "p" && (
@@ -42,7 +133,12 @@ export function ChessPiece({ piece, className }: ChessPieceProps) {
           strokeLinejoin="round"
         >
           <path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" />
-          <path d="M13 36.2h19" stroke={detail} strokeWidth="1.5" opacity="0.65" />
+          <path
+            d="M13 36.2h19"
+            stroke={detail}
+            strokeWidth="1.5"
+            opacity="0.65"
+          />
         </g>
       )}
 
@@ -58,7 +154,13 @@ export function ChessPiece({ piece, className }: ChessPieceProps) {
           <path d="M34 14l-3 3H14l-3-3" />
           <path d="M31 17v12.5H14V17" />
           <path d="M31 29.5l1.5 2.5h-20l1.5-2.5" />
-          <path d="M14 17h17M14 29.5h17" fill="none" stroke={detail} strokeWidth="1.4" opacity="0.7" />
+          <path
+            d="M14 17h17M14 29.5h17"
+            fill="none"
+            stroke={detail}
+            strokeWidth="1.4"
+            opacity="0.7"
+          />
         </g>
       )}
 
@@ -135,7 +237,12 @@ export function ChessPiece({ piece, className }: ChessPieceProps) {
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M22.5 11.63V6M20 8h5" fill="none" stroke={stroke} strokeWidth="2.2" />
+          <path
+            d="M22.5 11.63V6M20 8h5"
+            fill="none"
+            stroke={stroke}
+            strokeWidth="2.2"
+          />
           <path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" />
           <path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" />
           <path

@@ -9,19 +9,22 @@ import {
 
 export async function GET(
   _req: Request,
-  context: { params: Promise<{ code: string }> }
+  context: { params: Promise<{ code: string }> },
 ) {
   const { code } = await context.params;
   const room = getRoom(code);
   if (!room) {
-    return NextResponse.json({ error: "Match room not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Match room not found" },
+      { status: 404 },
+    );
   }
   return NextResponse.json({ room: toPublicSnapshot(room) });
 }
 
 export async function POST(
   req: Request,
-  context: { params: Promise<{ code: string }> }
+  context: { params: Promise<{ code: string }> },
 ) {
   const { code } = await context.params;
   try {
@@ -30,7 +33,10 @@ export async function POST(
     if (body.type === "join") {
       const res = joinRoom(code, String(body.name ?? "Friend"), body.seatToken);
       if (!res) {
-        return NextResponse.json({ error: "Match room not found" }, { status: 404 });
+        return NextResponse.json(
+          { error: "Match room not found" },
+          { status: 404 },
+        );
       }
       return NextResponse.json(res);
     }
@@ -42,6 +48,8 @@ export async function POST(
         from: body.from,
         to: body.to,
         promotion: body.promotion,
+        clientRttMs:
+          typeof body.clientRttMs === "number" ? body.clientRttMs : undefined,
       });
       if (!res.ok) {
         return NextResponse.json({ error: res.error }, { status: 400 });
@@ -61,7 +69,10 @@ export async function POST(
       return NextResponse.json(res);
     }
 
-    return NextResponse.json({ error: "Unknown request type" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Unknown request type" },
+      { status: 400 },
+    );
   } catch {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }

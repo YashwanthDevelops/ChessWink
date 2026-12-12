@@ -1,13 +1,11 @@
 "use client";
 
 import { motion } from "motion/react";
-import {
-  MOVE_CLASSIFICATIONS,
-  type MoveClassification,
-} from "@/lib/tokens";
+import { MOVE_CLASSIFICATIONS, type MoveClassification } from "@/lib/tokens";
 import { SPRINGS, getTieredTransition } from "@/lib/motion";
 import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider";
+import { ClassificationIcon } from "@/components/ui/ClassificationIcon";
 
 export interface MoveBadgeProps {
   classification: MoveClassification;
@@ -34,9 +32,9 @@ export function MoveBadge({
         exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.6 }}
         transition={getTieredTransition(SPRINGS.badgePop, reduced)}
         className={cn(
-          "relative flex items-center justify-center rounded-full font-mono font-extrabold select-none",
-          "size-7 text-[11px] leading-none shadow-md ring-2 ring-[var(--bg-canvas)]",
-          className
+          "relative flex items-center justify-center rounded-full select-none",
+          "size-8 shadow-md ring-2 ring-[#151518]",
+          className,
         )}
         style={{
           backgroundColor: meta.colorVar,
@@ -53,7 +51,10 @@ export function MoveBadge({
             style={{ backgroundColor: meta.colorVar }}
           />
         )}
-        <span className="relative z-10">{meta.symbol}</span>
+        <ClassificationIcon
+          classification={classification}
+          className="relative z-10 size-[66%]"
+        />
       </motion.div>
     );
   }
@@ -63,17 +64,20 @@ export function MoveBadge({
       className={cn(
         "inline-flex items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap",
         "bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]",
-        className
+        className,
       )}
     >
       <span
-        className="inline-flex size-5 items-center justify-center rounded-full font-mono text-[10px] font-extrabold leading-none shrink-0"
+        className="inline-flex size-5 items-center justify-center rounded-full shrink-0"
         style={{
           backgroundColor: meta.colorVar,
           color: meta.inkVar,
         }}
       >
-        {meta.symbol}
+        <ClassificationIcon
+          classification={classification}
+          className="size-[68%]"
+        />
       </span>
       <span className="text-[var(--text-primary)]">{meta.label}</span>
       {typeof count === "number" && (

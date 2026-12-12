@@ -15,17 +15,17 @@ export interface BoardThemeMeta {
 export const BOARD_THEMES: readonly BoardThemeMeta[] = [
   {
     id: "taketake",
-    name: "Take Take Violet",
+    name: "Violet",
     shortName: "Violet",
-    subtitle: "Signature lavender & indigo · Default",
+    subtitle: "Signature lavender & indigo",
     lightSwatch: "#ADAFE0",
     darkSwatch: "#5C44D9",
     backdropSwatch: "#180B3D",
   },
   {
     id: "sage",
-    name: "Tournament Sage",
-    shortName: "Sage",
+    name: "Classic green",
+    shortName: "Green",
     subtitle: "Eucalyptus green & alabaster",
     lightSwatch: "#EBECD0",
     darkSwatch: "#739552",
@@ -376,7 +376,7 @@ export const BOT_ROSTER: readonly BotProfile[] = [
       capture: "Accurate and forcing.",
       blundered: "Bravo — that was truly grandmaster-level.",
       win: "Technique decided it in the endgame.",
-      loss: "Extraordinary victory. You conquered Tempo's Master tier.",
+      loss: "Extraordinary victory. You conquered ChessWink's Master tier.",
     },
   },
 ] as const;
@@ -396,6 +396,18 @@ export const TIME_PRESETS: readonly TimeControlPreset[] = [
   { id: "3+2", label: "3 + 2", category: "Blitz", baseSec: 180, incSec: 2 },
   { id: "5+0", label: "5 + 0", category: "Blitz", baseSec: 300, incSec: 0 },
   { id: "10+0", label: "10 + 0", category: "Rapid", baseSec: 600, incSec: 0 },
-  { id: "15+10", label: "15 + 10", category: "Rapid", baseSec: 900, incSec: 10 },
-  { id: "untimed", label: "Untimed", category: "Casual", baseSec: 0, incSec: 0 },
+  {
+    id: "15+10",
+    label: "15 + 10",
+    category: "Rapid",
+    baseSec: 900,
+    incSec: 10,
+  },
+  {
+    id: "untimed",
+    label: "Untimed",
+    category: "Casual",
+    baseSec: 0,
+    incSec: 0,
+  },
 ] as const;

@@ -1,7 +1,7 @@
-# Tempo — Design Study & Locked Design System
+# ChessWink design system and reference study
 
 > **Primary Reference:** Observed live on MuMu Android Player (`com.taketaketake.mate`, `900×1600 px`, `320 dpi` = `450×800 dp`) across Home, Play Hub, Bot Resume Modal, Active Game Board, Board Settings Bottom Sheet, Games List, and Live Coach Mode.
-> **Identity Goal:** Capture Take Take Take's calm, zero-distraction mobile clarity and crisp, anchored-board motion choreography while establishing **Tempo's own visual identity** anchored around the **Tournament Sage** board.
+> The first section records the reference app. Section 2 describes the ChessWink design rules.
 
 ---
 
@@ -81,28 +81,24 @@
 
 ---
 
-## Part 2 — Tempo's Own Visual Identity (Locked Tokens)
+## Part 2 — ChessWink design rules
 
-Tempo adopts Take Take Take's **calm zero-distraction layout, anchored edge-to-edge board, unboxed player strips, conversational Coach bubbles, rounded-square on-board badges, and critically-damped ease-out settles** — with **Tempo's own distinct forest-obsidian & Tournament Sage identity** (never cloning Take Take Take's purple/violet).
+### Color and type
 
-### 2.1 Color System (OKLCH — Forest-Obsidian × Tournament Sage)
-- **App Canvas (Hub / Nav):** `#0E1110` (`oklch(0.155 0.005 155)`) — neutral matte charcoal-slate.
-- **Active Arena Canvas (Full-Bleed Backdrop):** `#0D1511` (`oklch(0.175 0.018 152)`) — whisper-deep pine-obsidian that harmonizes natively with the Tournament Sage board the way Take Take Take's `#180B3D` harmonizes with its violet board!
-- **Elevated Surface / Bottom Sheet:** `#15201A` (`oklch(0.225 0.020 152)`) with `1px` subtle dividers `oklch(1 0 0 / 0.08)`.
-- **Coach Bubble Surface:** `#192720` (`oklch(0.255 0.022 152)`); active bubble luminous rim `oklch(0.74 0.14 142 / 0.65)`.
-- **User Move Pill:** `#D9F3DF` (`oklch(0.93 0.045 145)`) with deep forest ink `#0E1D13`.
-- **Primary Brand Accent (Tournament Emerald):** `#53B85B` (`oklch(0.70 0.16 142)`), lip `#38893E` (`oklch(0.51 0.13 142)`).
-- **Default Board — Tournament Sage (Locked):**
-  - Light square: `#EBECD0` (`oklch(0.935 0.032 106)`)
-  - Dark square: `#739552` (`oklch(0.615 0.105 134)`)
-  - Last move tint: warm sunlit lime `oklch(0.89 0.15 104 / 0.56)`
-  - Selected square: crisp luminous sage `oklch(0.84 0.16 122 / 0.62)`
-- **Move Classification Badges (Rounded-Square `8px` radius on board, Take Take Take silhouette + Chess.com semantics):**
-  - Brilliant `!!`: `oklch(0.77 0.145 196)` · Great `!`: `oklch(0.71 0.145 242)` · Best `★`: `oklch(0.73 0.165 136)` · Book `B`: `oklch(0.72 0.085 74)` · Good `✓`: `oklch(0.70 0.105 142)` · Inaccuracy `?!`: `oklch(0.82 0.15 86)` · Mistake `?`: `oklch(0.72 0.165 54)` · Blunder `??`: `oklch(0.62 0.21 26)`.
+Use a charcoal canvas (`#111111`), raised graphite surfaces (`#222222`) and violet primary actions (`#6741FF`). Keep these colors stable across board changes. Use Plus Jakarta Sans for the interface and JetBrains Mono for clocks and move notation.
 
-### 2.2 Motion Tokens (Calibrated to Take Take Take Observations)
-- **Piece Glide:** `150 ms`, `cubic-bezier(0.22, 1, 0.36, 1)` (fast straight glide, crisp stop, zero wobble — captured piece cross-fades cleanly underneath!).
-- **Selection Dots:** `80 ms` snappy fade-scale.
-- **On-Board Move Badge Pop:** `220 ms` crisp spring (`stiffness: 560, damping: 28, mass: 0.7`) on destination square top-right corner, delayed `+120 ms` after piece lands (Coach mode only).
-- **Focus ↔ Coach Transition:** **Board stays 100% anchored.** Razor-thin `5px` horizontal Eval Bar smoothly unveils along the board's top edge (`200 ms`), Coach speech bubble glides gently into the below-board zone (`240 ms`), and the Match Summary bottom sheet rises cleanly (`340 ms`, `cubic-bezier(0.22, 1, 0.36, 1)`) over a soft dark scrim (`200 ms`) with zero bounce.
-- **Tiered Reduced Motion:** `prefers-reduced-motion: reduce` keeps essential orientation cues (`120 ms` cross-fades, focus rings, color feedback) while removing glide displacement and halo bursts.
+Classic green is the default board, with cream `#EBECD0` and green `#739552` squares. Offer Violet, Slate and Walnut alongside it. A player can choose Modern, Classic, Bold or Minimal pieces independently. Keep the preview, saved position and live board consistent.
+
+### Navigation and hierarchy
+
+- At desktop widths show a single rail. Pair the board with a task panel or move history. Keep opponent identity, turn and remaining time close to the position.
+- On phones use one compact header and reserve space for bottom navigation. Put the active game and Resume above goals. With no game in progress, lead with a playable daily puzzle.
+- During a game show only the match header and controls. Anchor the board when switching between Focus and Coach. Use both columns on short landscape screens.
+- Label the player's move separately from the bot reply. Keep phase estimates empty when there is no data.
+
+### Motion and interaction
+
+- Slide a piece straight to its destination in 150 ms at standard speed or 85 ms on Fast. Track drags directly. Show destinations and a visible keyboard focus ring.
+- Open a completed match on the final position. On phones enlarge the board once when replay begins. Keep the timeline and previous, replay and next controls in reach.
+- Use move symbols alongside color. Limit celebrations to important replay moments. Respect the system motion preference and the in-app Reduced setting.
+- Test with keyboard, pointer and touch layouts. Check the home, in-game and review screens at 360 × 740, 540 × 934, 844 × 390 and 1440 × 900.

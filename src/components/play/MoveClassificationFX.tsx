@@ -2,12 +2,19 @@
 
 import * as React from "react";
 import { motion } from "motion/react";
-import {
-  MOVE_CLASSIFICATIONS,
-  type MoveClassification,
-} from "@/lib/tokens";
+import { MOVE_CLASSIFICATIONS, type MoveClassification } from "@/lib/tokens";
 import { EASE_DECISIVE, SPRINGS } from "@/lib/motion";
 import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider";
+import { ClassificationIcon } from "@/components/ui/ClassificationIcon";
+
+export function badgePosition({ col, row }: { col: number; row: number }) {
+  return {
+    top: row === 0 ? "3%" : "-10%",
+    right: col === 7 ? "3%" : "-10%",
+    width: "clamp(22px, 40%, 34px)",
+    height: "clamp(22px, 40%, 34px)",
+  };
+}
 
 interface MoveClassificationFXProps {
   classification: MoveClassification;
@@ -17,9 +24,8 @@ interface MoveClassificationFXProps {
 }
 
 /**
- * Distinct per-classification board animations so every move type
- * (Brilliant, Great, Best, Book, Good, Inaccuracy, Mistake, Blunder, Miss)
- * has its own unmistakable feel on the Tournament Sage board.
+ * Distinct per-classification board animations with crisp Chess.com-scale
+ * circular SVG badges (~40% of square size, never clipped at board edges).
  */
 export function MoveClassificationFX({
   classification,
@@ -34,19 +40,23 @@ export function MoveClassificationFX({
     if (reduced) return { opacity: 1, scale: 1 };
     switch (classification) {
       case "brilliant":
-        return { opacity: 1, scale: [0.4, 1.24, 1], rotate: [0, -8, 0] };
+        return {
+          opacity: 1,
+          scale: [0.35, 1.28, 0.96, 1],
+          rotate: [0, -10, 4, 0],
+        };
       case "great":
-        return { opacity: 1, scale: [0.5, 1.15, 1], y: [6, -2, 0] };
+        return { opacity: 1, scale: [0.45, 1.2, 1], y: [7, -3, 0] };
       case "best":
-        return { opacity: 1, scale: [0.55, 1.1, 1], rotate: [-28, 0] };
+        return { opacity: 1, scale: [0.5, 1.16, 1], rotate: [-36, 6, 0] };
       case "inaccuracy":
-        return { opacity: 1, scale: 1, rotate: [-8, 7, -3, 0] };
+        return { opacity: 1, scale: [0.65, 1.06, 1], rotate: [-10, 8, -4, 0] };
       case "mistake":
-        return { opacity: 1, scale: [0.7, 1.06, 1], y: [-3, 3, 0] };
+        return { opacity: 1, scale: [0.65, 1.08, 1], y: [-5, 3, 0] };
       case "blunder":
-        return { opacity: 1, scale: [0.75, 1.12, 1], x: [-5, 5, -4, 3, 0] };
+        return { opacity: 1, scale: [0.7, 1.16, 1], x: [-6, 6, -4, 3, 0] };
       case "miss":
-        return { opacity: 1, scale: [0.8, 1.05, 1], x: [-3, 3, 0] };
+        return { opacity: 1, scale: [0.75, 1.1, 1], x: [-4, 4, 0] };
       case "book":
       case "good":
       default:
@@ -62,10 +72,14 @@ export function MoveClassificationFX({
       classification === "miss" ||
       classification === "mistake"
     ) {
-      return { duration: 0.36, ease: EASE_DECISIVE };
+      return { duration: 0.4, ease: EASE_DECISIVE };
     }
-    if (classification === "brilliant" || classification === "great") {
-      return { duration: 0.38, ease: EASE_DECISIVE };
+    if (
+      classification === "best" ||
+      classification === "brilliant" ||
+      classification === "great"
+    ) {
+      return { duration: 0.44, ease: EASE_DECISIVE };
     }
     return SPRINGS.badgePop;
   })();
@@ -79,54 +93,56 @@ export function MoveClassificationFX({
         top: `${row * 12.5}%`,
       }}
     >
-      {/* Square semantic wash flash */}
+      {/* Square semantic flash */}
       {!reduced &&
         (classification === "brilliant" ||
           classification === "blunder" ||
           classification === "great" ||
           classification === "best") && (
           <motion.span
-            initial={{ opacity: 0.65 }}
+            initial={{ opacity: 0.58 }}
             animate={{ opacity: 0 }}
-            transition={{ duration: classification === "brilliant" ? 0.55 : 0.42 }}
+            transition={{
+              duration: classification === "brilliant" ? 0.62 : 0.44,
+            }}
             className="absolute inset-0"
             style={{ backgroundColor: meta.colorVar }}
           />
         )}
 
-      {/* Brilliant !! — Expanding radial halo + 4 diagonal sparkle rays */}
+      {/* Brilliant !! — Expanding radial halo + 6 sparkle rays */}
       {!reduced && classification === "brilliant" && (
         <>
           <motion.span
-            initial={{ scale: 0.55, opacity: 0.9 }}
-            animate={{ scale: 1.55, opacity: 0 }}
-            transition={{ duration: 0.58, ease: "easeOut" }}
-            className="absolute inset-1 rounded-full border-2"
+            initial={{ scale: 0.55, opacity: 0.95 }}
+            animate={{ scale: 1.65, opacity: 0 }}
+            transition={{ duration: 0.65, ease: "easeOut" }}
+            className="absolute inset-1 rounded-full border-[2.5px]"
             style={{ borderColor: meta.colorVar }}
           />
-          {[0, 90, 180, 270].map((deg) => (
+          {[0, 60, 120, 180, 240, 300].map((deg) => (
             <motion.span
               key={deg}
               initial={{ opacity: 0.95, scaleY: 0.2 }}
-              animate={{ opacity: 0, scaleY: 1.25 }}
-              transition={{ duration: 0.48, ease: "easeOut" }}
-              className="absolute left-1/2 top-1/2 h-4 w-[2px] -translate-x-1/2 -translate-y-full origin-bottom rounded-full"
+              animate={{ opacity: 0, scaleY: 1.35 }}
+              transition={{ duration: 0.52, ease: "easeOut" }}
+              className="absolute left-1/2 top-1/2 h-4 w-[2.5px] -translate-x-1/2 -translate-y-full origin-bottom rounded-full"
               style={{
                 backgroundColor: meta.colorVar,
-                transform: `translate(-50%, -100%) rotate(${deg + 45}deg) translateY(-10px)`,
+                transform: `translate(-50%, -100%) rotate(${deg + 30}deg) translateY(-12px)`,
               }}
             />
           ))}
         </>
       )}
 
-      {/* Great ! — Concentric focus pulse */}
+      {/* Great ! — Concentric ring pulse */}
       {!reduced && classification === "great" && (
         <motion.span
-          initial={{ scale: 0.7, opacity: 0.8 }}
-          animate={{ scale: 1.35, opacity: 0 }}
-          transition={{ duration: 0.42, ease: "easeOut" }}
-          className="absolute inset-1.5 rounded-[10px] border-2"
+          initial={{ scale: 0.7, opacity: 0.85 }}
+          animate={{ scale: 1.4, opacity: 0 }}
+          transition={{ duration: 0.45, ease: "easeOut" }}
+          className="absolute inset-1.5 rounded-full border-2"
           style={{ borderColor: meta.colorVar }}
         />
       )}
@@ -135,37 +151,38 @@ export function MoveClassificationFX({
       {!reduced && classification === "miss" && (
         <motion.span
           initial={{ scale: 0.85, opacity: 0.85 }}
-          animate={{ scale: 1.25, opacity: 0 }}
+          animate={{ scale: 1.3, opacity: 0 }}
           transition={{ duration: 0.45, ease: "easeOut" }}
           className="absolute inset-1 rounded-full border-2 border-dashed"
           style={{ borderColor: meta.colorVar }}
         />
       )}
 
-      {/* Blunder ?? — Sharp crimson impact ring */}
+      {/* Blunder ?? — Crimson impact ring */}
       {!reduced && classification === "blunder" && (
         <motion.span
           initial={{ scale: 0.85, opacity: 0.9 }}
-          animate={{ scale: 1.3, opacity: 0 }}
-          transition={{ duration: 0.36, ease: "easeOut" }}
-          className="absolute inset-1 rounded-[8px] border-[3px]"
+          animate={{ scale: 1.35, opacity: 0 }}
+          transition={{ duration: 0.38, ease: "easeOut" }}
+          className="absolute inset-1 rounded-full border-[3px]"
           style={{ borderColor: meta.colorVar }}
         />
       )}
 
-      {/* Rounded-square on-board badge */}
+      {/* Bold circular Chess.com-style SVG badge */}
       <motion.span
-        initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.5 }}
+        initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
         animate={badgeAnimate}
-        exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.7 }}
+        exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.65 }}
         transition={badgeTransition}
-        className="absolute -top-1.5 -right-1.5 flex size-6 items-center justify-center rounded-[7px] font-mono text-[10px] font-extrabold leading-none shadow-md ring-2 ring-[var(--arena-canvas)]"
+        className="absolute flex items-center justify-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.45)] ring-[2.5px] ring-[#151518]"
         style={{
+          ...badgePosition({ col, row }),
           backgroundColor: meta.colorVar,
           color: meta.inkVar,
         }}
       >
-        {meta.symbol}
+        <ClassificationIcon classification={classification} />
       </motion.span>
     </div>
   );

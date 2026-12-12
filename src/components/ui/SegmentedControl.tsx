@@ -43,7 +43,7 @@ export function SegmentedControl<T extends string>({
         "relative inline-flex items-center p-1 rounded-[var(--radius-md)] max-w-full",
         "bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]",
         fullWidth && "grid w-full",
-        className
+        className,
       )}
       style={
         fullWidth
@@ -67,7 +67,7 @@ export function SegmentedControl<T extends string>({
                 : "h-9 px-2.5 sm:px-3.5 text-xs sm:text-sm rounded-[calc(var(--radius-md)-4px)]",
               active
                 ? "text-[var(--text-primary)]"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
             )}
           >
             {active && (

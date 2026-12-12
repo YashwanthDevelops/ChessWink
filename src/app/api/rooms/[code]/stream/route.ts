@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   req: Request,
-  context: { params: Promise<{ code: string }> }
+  context: { params: Promise<{ code: string }> },
 ) {
   const { code } = await context.params;
   const room = getRoom(code);
@@ -19,7 +19,7 @@ export async function GET(
       const send = (payload: unknown) => {
         try {
           controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
+            encoder.encode(`data: ${JSON.stringify(payload)}\n\n`),
           );
         } catch {
           // stream closed

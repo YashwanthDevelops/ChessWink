@@ -19,6 +19,17 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
 
+  private moveSounds = true;
+  private captureSounds = true;
+  public configure(s: {
+    soundEnabled: boolean;
+    moveSounds: boolean;
+    captureSounds: boolean;
+  }) {
+    this.muted = !s.soundEnabled;
+    this.moveSounds = s.moveSounds;
+    this.captureSounds = s.captureSounds;
+  }
   public setMuted(muted: boolean) {
     this.muted = muted;
   }
@@ -44,14 +55,17 @@ class SoundEngine {
     startTime: number,
     baseFreq = 195,
     gainPeak = 0.24,
-    duration = 0.065
+    duration = 0.065,
   ) {
     // Warm wooden body
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "triangle";
     osc.frequency.setValueAtTime(baseFreq * 1.45, startTime);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.65, startTime + duration);
+    osc.frequency.exponentialRampToValueAtTime(
+      baseFreq * 0.65,
+      startTime + duration,
+    );
 
     gain.gain.setValueAtTime(0.0001, startTime);
     gain.gain.linearRampToValueAtTime(gainPeak, startTime + 0.004);
@@ -94,7 +108,7 @@ class SoundEngine {
     freq: number,
     duration: number,
     gainPeak = 0.14,
-    type: OscillatorType = "sine"
+    type: OscillatorType = "sine",
   ) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -112,6 +126,8 @@ class SoundEngine {
   }
 
   public play(effect: ChessSoundEffect) {
+    if ((effect === "move" || effect === "castle") && !this.moveSounds) return;
+    if (effect === "capture" && !this.captureSounds) return;
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;

@@ -1,393 +1,737 @@
 "use client";
-
-import * as React from "react";
-import { motion } from "motion/react";
+import { useRef, useState, useEffect, useMemo, type ReactNode } from "react";
+import Link from "next/link";
+import { Chess, type Square } from "chess.js";
 import {
-  ArrowCounterClockwise,
-  Crown,
+  ArrowLeft,
+  ArrowRight,
+  CaretLeft,
+  CaretRight,
+  ArrowsClockwise,
   Medal,
-  Sparkle,
+  ArrowCounterClockwise,
+  Play,
+  Info,
 } from "@phosphor-icons/react";
-import type { FullGameReview } from "@/engine/reviewEngine";
+import { motion } from "motion/react";
+import { useReview } from "@/engine/client";
+import { cachedReview } from "@/engine/cache";
+import type { FullGameReview, AnalyzedMove } from "@/engine/reviewEngine";
+import { useDesignStore, type SavedGameRecord } from "@/store/useDesignStore";
 import {
-  MOVE_CLASSIFICATIONS,
+  MOVE_CLASSIFICATIONS as quality,
   type MoveClassification,
 } from "@/lib/tokens";
-import { EASE_DECISIVE, SPRINGS, getTieredTransition } from "@/lib/motion";
-import { soundEngine } from "@/lib/sound";
+import { TempoBoard } from "@/components/chess/TempoBoard";
 import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider";
+import { soundEngine } from "@/lib/sound";
+import { Sheet } from "@/components/ui/Sheet";
+import { ClassificationIcon } from "@/components/ui/ClassificationIcon";
+import { useEngineStatus } from "@/engine/engineStatus";
 
-interface SummaryReviewPanelProps {
-  review: FullGameReview;
-  playerColor: "w" | "b";
-  activePly: number;
-  onSelectPly: (ply: number) => void;
-  onRetryMistake?: (ply: number) => void;
-  compact?: boolean;
+const classes = Object.keys(quality) as MoveClassification[];
+const negative = ["mistake", "blunder", "miss", "inaccuracy"];
+function label(m: AnalyzedMove) {
+  return m.moveNumber + (m.color === "w" ? ". " : "… ") + m.san;
+}
+function formatEval(pawns: number): string {
+  if (Math.abs(pawns) >= 80) return pawns > 0 ? "+M" : "-M";
+  if (Math.abs(pawns) < 0.05) return "0.0";
+  return (pawns > 0 ? "+" : "") + pawns.toFixed(1);
 }
 
-const QUALITY_COLS: MoveClassification[] = [
-  "brilliant",
-  "great",
-  "best",
-  "inaccuracy",
-  "mistake",
-  "blunder",
-];
-
-function AnimatedStat({ value, suffix = "" }: { value: number; suffix?: string }) {
-  const reduced = useEffectiveReducedMotion();
-  const [display, setDisplay] = React.useState(reduced ? value : 0);
-
-  React.useEffect(() => {
-    if (reduced) {
-      setDisplay(value);
-      return;
-    }
-    let raf = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / 480);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setDisplay(value * eased);
-      if (t < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value, reduced]);
-
+function estimateGameRating(accuracy: number): number {
+  const clamped = Math.max(25, Math.min(99, accuracy));
   return (
-    <>
-      {Number.isInteger(value) ? Math.round(display) : display.toFixed(1)}
-      {suffix}
-    </>
+    Math.round((300 + Math.pow((clamped - 20) / 80, 1.65) * 2150) / 50) * 50
   );
 }
 
-export function SummaryReviewPanel({
+export function Timeline({
   review,
-  playerColor,
-  activePly,
-  onSelectPly,
-  onRetryMistake,
-  compact = false,
-}: SummaryReviewPanelProps) {
+  ply,
+  select,
+}: {
+  review: FullGameReview;
+  ply: number;
+  select: (ply: number) => void;
+}) {
+  const total = Math.max(1, review.moves.length);
+  const points = review.evalSeries.map((v, i) => {
+    const clamped = Math.max(-10, Math.min(10, v));
+    return {
+      x: (200 * i) / total,
+      y: 36 - 31 * Math.tanh(clamped / 3.8),
+      val: v,
+    };
+  });
+
+  const linePath = points
+    .map(
+      (pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`,
+    )
+    .join(" ");
+  const whiteAreaPath = `${linePath} L200 72 L0 72 Z`;
+  const safePly = Math.max(0, Math.min(ply, review.moves.length));
+  const activeMove = safePly > 0 ? review.moves[safePly - 1] : undefined;
+  const activePt = points[Math.min(safePly, points.length - 1)] ?? points[0];
   const reduced = useEffectiveReducedMotion();
 
-  const playerAcc =
-    playerColor === "w" ? review.whiteAccuracy : review.blackAccuracy;
-  const playerElo =
-    playerColor === "w" ? review.whiteEstimatedElo : review.blackEstimatedElo;
-  const playerPhases =
-    playerColor === "w" ? review.whitePhases : review.blackPhases;
-  const playerCounts =
-    playerColor === "w" ? review.whiteCounts : review.blackCounts;
-
-  const evals =
-    review.evalSeries.length > 1 ? review.evalSeries : [0.2, 0.2];
-
-  // Key badge peaks pinned directly on the evaluation timeline (Take Take Take style!)
-  const keyPeaks = React.useMemo(() => {
-    const notable = review.moves.filter((m) =>
-      ["brilliant", "great", "blunder", "mistake", "miss"].includes(
-        m.classification
-      )
-    );
-    return notable.slice(-6);
-  }, [review.moves]);
-
-  const firstMistake = React.useMemo(
-    () =>
-      review.moves.find(
-        (m) =>
-          m.color === playerColor &&
-          (m.classification === "blunder" ||
-            m.classification === "mistake" ||
-            m.classification === "miss")
-      ) ?? null,
-    [review.moves, playerColor]
-  );
-
-  const selectedMove =
-    activePly > 0 ? review.moves[activePly - 1] ?? null : null;
-
-  // Timeline SVG math
-  const width = 340;
-  const height = 74;
-  const padX = 14;
-  const innerW = width - padX * 2;
-  const getCoord = (idx: number, val: number) => {
-    const x = padX + (idx / Math.max(1, evals.length - 1)) * innerW;
-    const clamped = Math.max(-5, Math.min(5, val));
-    const y = height / 2 - (clamped / 5) * (height / 2 - 14);
-    return { x, y };
-  };
-
-  const points = evals.map((v, i) => getCoord(i, v));
-  const linePath = points
-    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-    .join(" ");
-  const areaPath = `${linePath} L ${(padX + innerW).toFixed(1)} ${height / 2} L ${padX} ${height / 2} Z`;
-
-  const clampedPly = Math.max(0, Math.min(evals.length - 1, activePly));
-  const scrubberX = getCoord(clampedPly, evals[clampedPly]).x;
-
-  const jumpToClassification = (cls: MoveClassification) => {
-    const match = review.moves.find(
-      (m) => m.color === playerColor && m.classification === cls
-    );
-    if (match) {
-      if (cls === "brilliant") soundEngine.play("brilliant");
-      else if (cls === "blunder" || cls === "mistake" || cls === "miss")
-        soundEngine.play("blunder");
-      else soundEngine.play("best");
-      onSelectPly(match.ply);
-    }
-  };
-
   return (
-    <div className="space-y-4">
-      {/* 1. Interactive Advantage Timeline with Pinned !! / ?? Badges */}
-      <div className="space-y-1">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-[#A6A6B2]">
-            {review.openingName}
-          </span>
-          <span className="font-mono font-bold tabular-nums text-[#C5C8FF]">
-            {selectedMove
-              ? `${selectedMove.moveNumber}. ${selectedMove.san} (${selectedMove.evalAfterPawns >= 0 ? "+" : ""}${selectedMove.evalAfterPawns.toFixed(1)})`
-              : `${evals[evals.length - 1] >= 0 ? "+" : ""}${evals[evals.length - 1].toFixed(1)}`}
-          </span>
-        </div>
-
-        <div className="relative w-full h-[78px] select-none">
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            className="w-full h-full overflow-visible"
-            aria-label="Evaluation advantage timeline"
-          >
-            <line
-              x1={padX}
-              y1={height / 2}
-              x2={width - padX}
-              y2={height / 2}
-              stroke="rgba(255,255,255,0.16)"
-              strokeDasharray="3 4"
-              strokeWidth="1"
-            />
-            <motion.path
-              d={areaPath}
-              fill="rgba(103, 65, 255, 0.22)"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: reduced ? 0.1 : 0.4 }}
-            />
-            <motion.path
-              d={linePath}
-              fill="none"
-              stroke="#8E7BFF"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              initial={reduced ? { pathLength: 1 } : { pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: reduced ? 0.12 : 0.55, ease: EASE_DECISIVE }}
-            />
-            {/* Vertical Scrubber Line — GPU x transform */}
-            <motion.line
-              x1={0}
-              x2={0}
-              y1={8}
-              y2={height - 6}
-              initial={{ x: scrubberX }}
-              animate={{ x: scrubberX }}
-              transition={getTieredTransition(SPRINGS.pieceGlide, reduced)}
-              stroke="#FFFFFF"
-              strokeOpacity={0.5}
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
-          </svg>
-
-          {/* Pinned Interactive Badges on Peaks/Troughs */}
-          {keyPeaks.map((m) => {
-            const meta = MOVE_CLASSIFICATIONS[m.classification];
-            const pos = getCoord(m.ply, m.evalAfterPawns);
-            const active = m.ply === activePly;
-            return (
-              <motion.button
-                key={m.ply}
-                type="button"
-                onClick={() => {
-                  if (m.classification === "brilliant") soundEngine.play("brilliant");
-                  else if (m.classification === "blunder") soundEngine.play("blunder");
-                  else soundEngine.play("click");
-                  onSelectPly(m.ply);
-                }}
-                animate={{ scale: active ? 1.28 : 0.94 }}
-                transition={SPRINGS.badgePop}
-                aria-label={`Jump to ${meta.label} move ${m.san}`}
-                className="focus-ring absolute -translate-x-1/2 -translate-y-1/2 flex size-[22px] items-center justify-center rounded-[6px] font-mono text-[10px] font-extrabold leading-none shadow-md cursor-pointer ring-2 ring-[#222222]"
-                style={{
-                  left: `${(pos.x / width) * 100}%`,
-                  top: `${(pos.y / height) * 100}%`,
-                  backgroundColor: meta.colorVar,
-                  color: meta.inkVar,
-                  zIndex: active ? 20 : 10,
-                }}
-              >
-                {meta.symbol}
-              </motion.button>
-            );
-          })}
-        </div>
+    <div className="timeline-card">
+      <div className="timeline-meta">
+        <span>Advantage</span>
+        <strong
+          className={
+            activePt.val > 0.35
+              ? "eval-white"
+              : activePt.val < -0.35
+                ? "eval-black"
+                : "eval-even"
+          }
+        >
+          {formatEval(activePt.val)}
+        </strong>
       </div>
-
-      {/* 2. Take Take Take 6-Column Move Quality Pill Card */}
-      <div className="grid grid-cols-6 gap-1 rounded-[20px] bg-[#1B1A24] p-2.5 border border-white/[0.06]">
-        {QUALITY_COLS.map((cls, i) => {
-          const meta = MOVE_CLASSIFICATIONS[cls];
-          const count = playerCounts[cls];
+      <div className="timeline">
+        <svg viewBox="0 0 200 72" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="0" y="0" width="200" height="72" fill="#1b1c22" />
+          <path d={whiteAreaPath} fill="#eceef4" fillOpacity="0.92" />
+          <line
+            x1="0"
+            y1="36"
+            x2="200"
+            y2="36"
+            stroke="#8e91a8"
+            strokeOpacity="0.45"
+            strokeWidth="0.8"
+            strokeDasharray="3 2"
+          />
+          <motion.path
+            d={linePath}
+            stroke="#7d63ff"
+            vectorEffect="non-scaling-stroke"
+            strokeWidth="2"
+            fill="none"
+            initial={{ pathLength: reduced ? 1 : 0 }}
+            animate={{ pathLength: 1 }}
+            transition={{ duration: 0.4 }}
+          />
+        </svg>
+        <motion.i
+          initial={false}
+          animate={{ left: `${(activePt.x / 200) * 100}%` }}
+          transition={{ duration: reduced ? 0 : 0.14 }}
+        />
+        <motion.span
+          className="timeline-dot"
+          initial={false}
+          animate={{
+            left: `${(activePt.x / 200) * 100}%`,
+            top: `${(activePt.y / 72) * 100}%`,
+          }}
+          transition={{ duration: reduced ? 0 : 0.14 }}
+          aria-hidden="true"
+        />
+        <input
+          aria-label="Evaluation timeline"
+          aria-valuetext={activeMove ? label(activeMove) : "Start"}
+          type="range"
+          min={0}
+          max={review.moves.length}
+          value={safePly}
+          onChange={(e) => select(+e.target.value)}
+        />
+        {review.moves.map((m) => {
+          if (
+            !["great", "brilliant", "mistake", "blunder", "miss"].includes(
+              m.classification,
+            )
+          )
+            return null;
+          const pt = points[m.ply];
+          if (!pt) return null;
+          const q = quality[m.classification];
+          const dotTop = Math.max(18, Math.min(82, (pt.y / 72) * 100));
+          const dotLeft = Math.max(4, Math.min(96, (pt.x / 200) * 100));
           return (
-            <motion.button
-              key={cls}
-              type="button"
-              disabled={count === 0}
-              onClick={() => jumpToClassification(cls)}
-              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                delay: reduced ? 0 : 0.08 + i * 0.03,
-                duration: 0.2,
-                ease: EASE_DECISIVE,
+            <button
+              key={m.ply}
+              style={{
+                left: `${dotLeft}%`,
+                top: `${dotTop}%`,
+                color: q.inkVar,
+                background: q.colorVar,
               }}
-              className="focus-ring flex flex-col items-center gap-1.5 rounded-[12px] py-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-default hover:bg-white/[0.05] transition-colors"
-              title={`${meta.label}: ${count}`}
+              aria-pressed={ply === m.ply}
+              aria-label={q.label + " " + label(m)}
+              title={`${label(m)} · ${q.label}`}
+              onClick={() => select(m.ply)}
             >
-              <span
-                className="flex size-7 items-center justify-center rounded-[8px] font-mono text-[11px] font-extrabold leading-none shadow-sm"
-                style={{
-                  backgroundColor: meta.colorVar,
-                  color: meta.inkVar,
-                }}
-              >
-                {meta.symbol}
-              </span>
-              <span className="font-mono text-xs font-extrabold tabular-nums text-white">
-                {count}
-              </span>
-            </motion.button>
+              <ClassificationIcon
+                classification={m.classification}
+                className="size-[70%]"
+              />
+            </button>
           );
         })}
       </div>
-
-      {/* 3. Game Accuracy + Phase Bars (Opening / Middlegame / Endgame) */}
-      <div className="rounded-[20px] bg-[#1B1A24] p-4 border border-white/[0.06] space-y-3">
-        <div className="flex items-baseline justify-between">
-          <span className="text-sm font-bold text-white">Game accuracy</span>
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#A6A6B2]">
-              <Crown weight="fill" className="size-3.5 text-[#F5C04C]" />
-              <AnimatedStat value={playerElo} /> ELO
-            </span>
-            <span className="font-mono text-xl font-extrabold tabular-nums text-white">
-              <AnimatedStat value={playerAcc} suffix="%" />
-            </span>
-          </div>
-        </div>
-
-        <div className="space-y-2 border-t border-white/[0.06] pt-3">
-          {(
-            [
-              ["Opening", playerPhases.opening],
-              ["Middlegame", playerPhases.middlegame],
-              ["Endgame", playerPhases.endgame],
-            ] as const
-          ).map(([label, pct], i) => (
-            <div key={label} className="flex items-center gap-3 text-xs">
-              <span className="w-20 font-medium text-[#A6A6B2]">{label}</span>
-              <div className="flex-1 h-2 rounded-full overflow-hidden bg-white/[0.08]">
-                <motion.div
-                  initial={reduced ? { width: `${pct}%` } : { width: 0 }}
-                  animate={{ width: `${pct}%` }}
-                  transition={{
-                    delay: reduced ? 0 : 0.16 + i * 0.06,
-                    duration: reduced ? 0.12 : 0.48,
-                    ease: EASE_DECISIVE,
-                  }}
-                  className="h-full rounded-full bg-[#6741FF]"
-                />
-              </div>
-              <span className="w-9 text-right font-mono font-bold tabular-nums text-white">
-                {pct}%
-              </span>
-            </div>
-          ))}
-        </div>
+    </div>
+  );
+}
+export function SummaryReviewPanel({
+  game,
+  children,
+}: {
+  game: SavedGameRecord;
+  children?: ReactNode;
+}) {
+  const [cached, setCached] = useState<FullGameReview | null | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    let active = true;
+    cachedReview(game.id)
+      .catch(() => null)
+      .then((v) => {
+        if (active) setCached(v ?? null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [game.id]);
+  const { review, failed } = useReview(
+    cached === null ? game.pgn : null,
+    game.playerColor,
+    cached ?? undefined,
+  );
+  useEffect(() => {
+    if (review && !cached) void cachedReview(game.id, review).catch(() => {});
+  }, [game.id, review, cached]);
+  if (!review)
+    return (
+      <div className="loading">
+        <p role="status">
+          {failed ? "This game could not be analyzed." : "Reviewing your game…"}
+        </p>
+        <Link href="/games">Game history</Link>
+        {children}
       </div>
-
-      {/* 4. Medals Strip (Take Take Take Reward Tiles) */}
-      {!compact && review.medals.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {review.medals.slice(0, 3).map((m) => (
-            <div
-              key={m.id}
-              className="rounded-[18px] bg-[#1B1A24] border border-white/[0.06] p-3 flex flex-col items-center text-center gap-1.5"
-            >
-              <span
-                className="flex size-9 items-center justify-center rounded-full font-mono text-xs font-extrabold shadow-md"
-                style={{ backgroundColor: m.colorVar, color: "#111111" }}
-              >
-                {m.badge === "B" ? <Medal weight="fill" className="size-4" /> : m.badge}
-              </span>
-              <span className="text-xs font-bold text-white leading-tight">
-                {m.title}
-              </span>
-            </div>
-          ))}
+    );
+  return (
+    <Replay game={game} review={review}>
+      {children}
+    </Replay>
+  );
+}
+function Replay({
+  game,
+  review,
+  children,
+}: {
+  game: SavedGameRecord;
+  review: FullGameReview;
+  children?: ReactNode;
+}) {
+  const s = useDesignStore(),
+    reduced = useEffectiveReducedMotion();
+  const { moves } = review,
+    n = moves.length,
+    white = game.playerColor === "w";
+  const [expanded, expand] = useState(false);
+  const [ply, setPly] = useState(n),
+    [flip, setFlip] = useState(false),
+    [retry, setRetry] = useState(false),
+    [solution, setSolution] = useState<{
+      after: string;
+      from: Square;
+      to: Square;
+      san: string;
+    } | null>(null),
+    [feedback, setFeedback] = useState(""),
+    [details, setDetails] = useState(""),
+    [spot, setSpot] = useState(false),
+    [fx, setFx] = useState(0);
+  const m = moves[ply - 1],
+    mine = moves.filter((x) => x.color === game.playerColor);
+  const error = mine.find(
+    (x) => negative.includes(x.classification) && x.bestMoveSan,
+  );
+  const highlight =
+    error ??
+    mine.find((x) => ["brilliant", "great"].includes(x.classification)) ??
+    mine.at(-1);
+  const setLesson = s.setLesson;
+  useEffect(() => {
+    if (
+      highlight &&
+      game.lesson !== label(highlight) + " · " + highlight.coachNote
+    )
+      setLesson(game.id, label(highlight) + " · " + highlight.coachNote);
+  }, [highlight, game.lesson, game.id, setLesson]);
+  const replayTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(replayTimer.current), []);
+  function replay() {
+    if (reduced) {
+      select(ply, true);
+      return;
+    }
+    select(ply - 1);
+    replayTimer.current = window.setTimeout(() => select(ply, true), 240);
+  }
+  const phases = white ? review.whitePhases : review.blackPhases;
+  const counts = white ? review.whiteCounts : review.blackCounts;
+  const orientation = flip ? (white ? "b" : "w") : game.playerColor;
+  useEffect(() => {
+    if (retry || expanded) window.scrollTo(0, 0);
+  }, [expanded, retry]);
+  const fen = retry
+    ? (solution?.after ?? m?.fenBefore ?? new Chess().fen())
+    : (m?.fenAfter ?? new Chess().fen());
+  const result =
+    game.result === "win"
+      ? "You won"
+      : game.result === "loss"
+        ? game.opponentName + " won"
+        : "Draw";
+  const kings = useMemo(() => {
+    if (ply !== n || retry || game.result === "draw") return null;
+    const board = new Chess(fen).board().flat();
+    const winner = game.result === "win" ? game.playerColor : white ? "b" : "w";
+    return {
+      winnerKingSquare:
+        board.find((p) => p?.type === "k" && p.color === winner)?.square ??
+        null,
+      loserKingSquare:
+        board.find((p) => p?.type === "k" && p.color !== winner)?.square ??
+        null,
+    };
+  }, [game, fen, n, ply, retry, white]);
+  function select(next: number, celebrate = false) {
+    expand(true);
+    clearTimeout(replayTimer.current);
+    setRetry(false);
+    setSolution(null);
+    setFeedback("");
+    setPly(next);
+    setFx((k) => k + 1);
+    const selected = moves[next - 1];
+    const special =
+      !!selected &&
+      (selected.classification === "brilliant" ||
+        selected.classification === "great" ||
+        selected.san.endsWith("#"));
+    setSpot(celebrate && special && s.celebrations);
+    if (celebrate)
+      soundEngine.play(
+        special && s.celebrations
+          ? "brilliant"
+          : selected?.san.includes("x")
+            ? "capture"
+            : "move",
+      );
+  }
+  useEffect(() => {
+    if (!spot) return;
+    const t = setTimeout(() => setSpot(false), reduced ? 1000 : 1650);
+    return () => clearTimeout(t);
+  }, [spot, fx, reduced]);
+  function jump(c: MoveClassification) {
+    const matches = mine.filter((x) => x.classification === c);
+    const next = matches.find((x) => x.ply > ply) ?? matches[0];
+    if (next) {
+      select(next.ply, true);
+      document
+        .querySelector(".review-board")
+        ?.scrollIntoView({ block: "start" });
+      document.querySelector(".review .match-panel")?.scrollTo(0, 0);
+    }
+  }
+  function tryMove(from: Square, to: Square, promotion?: string) {
+    if (!m) return;
+    const choice = new Chess(fen).move({
+      from,
+      to,
+      promotion: promotion ?? "q",
+    });
+    if (!choice) return;
+    const correct = choice.san === m.bestMoveSan || choice.san.endsWith("#");
+    if (correct) {
+      setSolution(choice);
+      setFx((k) => k + 1);
+    }
+    setFeedback(
+      correct
+        ? "Correct! " + choice.san + " improves the position."
+        : "Try again. Look for " + m.bestMoveSan + ".",
+    );
+    soundEngine.play(correct ? "best" : "click");
+  }
+  const suggestion =
+    m && negative.includes(m.classification) && m.bestMoveFrom && m.bestMoveTo;
+  const explanation = m ? quality[m.classification] : null;
+  const target = m?.color === game.playerColor && suggestion ? m : error;
+  const engineStatus = useEngineStatus();
+  const keyMoments = useMemo(
+    () =>
+      review.moves
+        .filter((mv) =>
+          ["brilliant", "great", "blunder", "miss", "mistake"].includes(
+            mv.classification,
+          ),
+        )
+        .slice(0, 6),
+    [review.moves],
+  );
+  const myAccuracy = white ? review.whiteAccuracy : review.blackAccuracy;
+  const estRating = mine.length ? estimateGameRating(myAccuracy) : null;
+  return (
+    <div
+      className={"match review" + (expanded ? " replaying" : "")}
+      style={{ overflowAnchor: "none" }}
+    >
+      <header className="match-head">
+        <Link className="icon" aria-label="Back to games" href="/games">
+          <ArrowLeft />
+        </Link>
+        <div>
+          <strong>{result}</strong>
+          <small>
+            {game.termination.toLowerCase() === result.toLowerCase()
+              ? "vs " + game.opponentName
+              : game.termination}
+          </small>
         </div>
-      )}
-
-      {/* 5. Active Move Coach Bubble + Retry Mistake Action */}
-      {selectedMove && (
-        <div
-          className="rounded-[20px] p-3.5 border space-y-2.5"
-          style={{
-            backgroundColor: "var(--arena-bubble)",
-            borderColor: "var(--arena-bubble-border)",
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
-              <Sparkle weight="fill" className="size-3.5 text-[#C5C8FF]" />
-              {MOVE_CLASSIFICATIONS[selectedMove.classification].label} ·{" "}
-              {selectedMove.san}
-            </span>
-            {selectedMove.bestMoveSan &&
-              selectedMove.bestMoveSan !== selectedMove.san && (
-                <span className="font-mono text-[11px] font-bold text-[#17D674]">
-                  Best: {selectedMove.bestMoveSan}
-                </span>
-              )}
-          </div>
-          <p className="text-xs sm:text-[13px] text-[#D8D8E6] leading-relaxed">
-            {selectedMove.coachNote}
-          </p>
-        </div>
-      )}
-
-      {firstMistake && onRetryMistake && (
         <button
-          type="button"
-          onClick={() => {
-            soundEngine.play("click");
-            onRetryMistake(firstMistake.ply);
-          }}
-          className="focus-ring w-full h-11 rounded-[14px] bg-white/[0.08] hover:bg-white/[0.13] border border-white/10 text-xs font-bold text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          className="icon"
+          aria-label="Flip board"
+          onClick={() => setFlip(!flip)}
         >
-          <ArrowCounterClockwise weight="bold" className="size-4 text-[#F27652]" />
-          Retry your mistake ({firstMistake.moveNumber}. {firstMistake.san})
+          <ArrowsClockwise />
         </button>
+      </header>
+      <main className="match-body">
+        <section className="review-board">
+          <div className="board-frame relative">
+            <TempoBoard
+              fen={fen}
+              orientation={orientation}
+              interactive={retry && !solution}
+              allowedColor={game.playerColor}
+              showLegalDots={s.showLegalDots}
+              onMove={tryMove}
+              endgameBadges={kings}
+              lastMove={retry ? solution : m}
+              moveBadge={
+                solution
+                  ? { square: solution.to, classification: "best", fxKey: fx }
+                  : !retry && m
+                    ? {
+                        square: m.to,
+                        classification: m.classification,
+                        fxKey: fx,
+                      }
+                    : null
+              }
+              arrows={
+                retry && feedback.startsWith("Try again") && suggestion
+                  ? [
+                      {
+                        from: m.bestMoveFrom!,
+                        to: m.bestMoveTo!,
+                        color: "#ffcc4d",
+                      },
+                    ]
+                  : []
+              }
+            />
+            {spot && m && (
+              <div
+                className={"spotlight " + (reduced ? "static-spot" : "")}
+                key={fx}
+              >
+                {[m.from, m.to].map((square) => {
+                  const file = square.charCodeAt(0) - 97,
+                    rank = +square[1] - 1;
+                  return (
+                    <i
+                      key={square}
+                      style={{
+                        left:
+                          (orientation === "w" ? file : 7 - file) * 12.5 + "%",
+                        top:
+                          (orientation === "w" ? 7 - rank : rank) * 12.5 + "%",
+                      }}
+                    />
+                  );
+                })}
+                <b>
+                  <Medal weight="fill" />
+                  {m.san.endsWith("#")
+                    ? "Checkmate"
+                    : m.classification === "brilliant"
+                      ? "Brilliant sacrifice"
+                      : "Great move"}
+                </b>
+              </div>
+            )}
+          </div>
+          <div className="transport">
+            <strong aria-live="polite">
+              {retry
+                ? (solution?.san ?? "Find a better move")
+                : m
+                  ? label(m)
+                  : "Starting position"}
+            </strong>
+            <button
+              aria-label="Previous move"
+              className="icon"
+              disabled={!ply}
+              onClick={() => select(ply - 1)}
+            >
+              <CaretLeft />
+            </button>
+            <button
+              className="icon"
+              aria-label="Replay move"
+              disabled={!ply}
+              onClick={replay}
+            >
+              <Play weight="fill" />
+            </button>
+            <button
+              aria-label="Next move"
+              className="icon"
+              disabled={ply === n}
+              onClick={() => select(ply + 1, true)}
+            >
+              <CaretRight />
+            </button>
+          </div>
+        </section>
+        <aside className="match-panel">
+          <div className="review-summary">
+            <div className="line">
+              <h2>Game review</h2>
+              <button
+                className="icon"
+                onClick={() => setDetails("Move guide")}
+                aria-label="Move guide"
+              >
+                <Info />
+              </button>
+            </div>
+            <Timeline review={review} ply={ply} select={select} />
+            <div className="accuracy-compare">
+              <div className={white ? "acc-pill is-you" : "acc-pill"}>
+                <small>{white ? "You (White)" : game.opponentName}</small>
+                <strong>{review.whiteAccuracy.toFixed(1)}%</strong>
+              </div>
+              <div className="acc-est">
+                <small>Game rating</small>
+                <strong>{estRating ? `~${estRating}` : "—"}</strong>
+              </div>
+              <div className={!white ? "acc-pill is-you" : "acc-pill"}>
+                <small>{!white ? "You (Black)" : game.opponentName}</small>
+                <strong>{review.blackAccuracy.toFixed(1)}%</strong>
+              </div>
+            </div>
+            {keyMoments.length > 0 && (
+              <div className="key-moments" aria-label="Key moments">
+                {keyMoments.map((km) => {
+                  const q = quality[km.classification];
+                  return (
+                    <button
+                      key={km.ply}
+                      type="button"
+                      aria-pressed={ply === km.ply}
+                      onClick={() => select(km.ply, true)}
+                    >
+                      <span
+                        className="km-dot"
+                        style={{ background: q.colorVar, color: q.inkVar }}
+                      >
+                        <ClassificationIcon
+                          classification={km.classification}
+                          className="size-[70%]"
+                        />
+                      </span>
+                      {label(km)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="coach-note" aria-live="polite">
+              {retry ? (
+                feedback ||
+                "Find the stronger move for " +
+                  (white ? "White" : "Black") +
+                  "."
+              ) : m && explanation ? (
+                <>
+                  <strong style={{ color: "var(--accent-focus)" }}>
+                    {m.color === game.playerColor ? "You" : game.opponentName} ·{" "}
+                    {explanation.label}
+                  </strong>{" "}
+                  {m.coachNote}
+                </>
+              ) : (
+                review.openingName
+              )}
+            </div>
+            {target && (
+              <button
+                className="sub w-full mt-2"
+                onClick={() => {
+                  select(target.ply);
+                  setRetry(!retry);
+                }}
+              >
+                <ArrowCounterClockwise />
+                {retry ? "Exit retry" : "Retry " + label(target)}
+              </button>
+            )}
+            {m &&
+              m.color === game.playerColor &&
+              counts[m.classification] > 1 && (
+                <button
+                  className="quiet"
+                  onClick={() => jump(m.classification)}
+                >
+                  Next {quality[m.classification].label.toLowerCase()} move{" "}
+                  <ArrowRight />
+                </button>
+              )}
+            <div className="review-actions">{children}</div>
+          </div>
+          <div className="review-stats">
+            <h3>Your moves</h3>
+            <div className="quality">
+              {classes.map((c) => (
+                <button
+                  key={c}
+                  aria-label={quality[c].label + " moves, " + counts[c]}
+                  title={quality[c].label}
+                  disabled={!counts[c]}
+                  onClick={() => jump(c)}
+                >
+                  <b
+                    style={{
+                      background: quality[c].colorVar,
+                      color: quality[c].inkVar,
+                    }}
+                  >
+                    <ClassificationIcon
+                      classification={c}
+                      className="size-[68%]"
+                    />
+                  </b>
+                  {counts[c]}
+                </button>
+              ))}
+            </div>
+            <div className="line">
+              <h3>Estimated accuracy</h3>
+              <strong>
+                {mine.length
+                  ? (white ? review.whiteAccuracy : review.blackAccuracy) + "%"
+                  : "—"}
+              </strong>
+            </div>
+            {Object.entries(phases).map(([name, value]) => (
+              <div key={name} className="phase">
+                <span>{name}</span>
+                <progress
+                  aria-label={name + " accuracy"}
+                  aria-valuetext={value === null ? "No moves" : value + "%"}
+                  value={value ?? 0}
+                  max={100}
+                />
+                <b>{value === null ? "—" : value + "%"}</b>
+              </div>
+            ))}
+            <p className="muted">
+              {engineStatus.stockfishLabel} · {review.openingName}
+            </p>
+            {mine.length > 0 && (
+              <div className="medals">
+                {review.medals.map((medal) => (
+                  <button
+                    key={medal.id}
+                    onClick={() => setDetails(medal.title)}
+                  >
+                    <Medal weight="fill" size={29} />
+                    {medal.title}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </aside>
+      </main>
+      {details && (
+        <Sheet title={details} close={() => setDetails("")}>
+          {details === "Move guide"
+            ? classes.map((c) => (
+                <button
+                  className="definition"
+                  key={c}
+                  aria-disabled={!counts[c]}
+                  onClick={() => {
+                    if (counts[c]) {
+                      jump(c);
+                      setDetails("");
+                    }
+                  }}
+                >
+                  <b
+                    style={{
+                      background: quality[c].colorVar,
+                      color: quality[c].inkVar,
+                      width: 26,
+                      height: 26,
+                      borderRadius: "50%",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ClassificationIcon
+                      classification={c}
+                      className="size-[68%]"
+                    />
+                  </b>
+                  <span>
+                    {quality[c].label}
+                    <small>{quality[c].coachLine}</small>
+                  </span>
+                  {counts[c]}
+                  {counts[c] > 0 && <ArrowRight />}
+                </button>
+              ))
+            : review.medals
+                .filter((a) => a.title === details)
+                .map((a) => (
+                  <div key={a.id} className="award">
+                    <Medal size={72} weight="fill" />
+                    <p>{a.subtitle}</p>
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        if (a.id === "sharp" || a.id === "brilliant")
+                          jump(a.id === "sharp" ? "great" : "brilliant");
+                        else select(mine.at(-1)?.ply ?? n, true);
+                        setDetails("");
+                      }}
+                    >
+                      Show move
+                    </button>
+                  </div>
+                ))}
+        </Sheet>
       )}
     </div>
   );

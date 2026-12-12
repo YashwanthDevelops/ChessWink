@@ -13,64 +13,38 @@ const PIECE_VALUES: Record<PieceSymbol, number> = {
 // PeSTO-inspired piece-square tables (from White's perspective: rank 8 -> rank 1)
 const PST: Record<PieceSymbol, readonly number[]> = {
   p: [
-     0,  0,  0,  0,  0,  0,  0,  0,
-    50, 50, 50, 50, 50, 50, 50, 50,
-    12, 12, 22, 32, 32, 22, 12, 12,
-     6,  6, 12, 28, 28, 12,  6,  6,
-     0,  0,  4, 24, 24,  4,  0,  0,
-     5, -4, -8,  2,  2, -8, -4,  5,
-     5, 10, 10,-22,-22, 10, 10,  5,
-     0,  0,  0,  0,  0,  0,  0,  0,
+    0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 12, 12, 22, 32, 32,
+    22, 12, 12, 6, 6, 12, 28, 28, 12, 6, 6, 0, 0, 4, 24, 24, 4, 0, 0, 5, -4, -8,
+    2, 2, -8, -4, 5, 5, 10, 10, -22, -22, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0,
   ],
   n: [
-    -50,-40,-30,-30,-30,-30,-40,-50,
-    -40,-20,  0,  4,  4,  0,-20,-40,
-    -30,  4, 14, 18, 18, 14,  4,-30,
-    -30,  6, 18, 24, 24, 18,  6,-30,
-    -30,  4, 18, 24, 24, 18,  4,-30,
-    -30,  6, 14, 18, 18, 14,  6,-30,
-    -40,-20,  0,  6,  6,  0,-20,-40,
-    -50,-40,-30,-30,-30,-30,-40,-50,
+    -50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 4, 4, 0, -20, -40, -30,
+    4, 14, 18, 18, 14, 4, -30, -30, 6, 18, 24, 24, 18, 6, -30, -30, 4, 18, 24,
+    24, 18, 4, -30, -30, 6, 14, 18, 18, 14, 6, -30, -40, -20, 0, 6, 6, 0, -20,
+    -40, -50, -40, -30, -30, -30, -30, -40, -50,
   ],
   b: [
-    -20,-10,-10,-10,-10,-10,-10,-20,
-    -10,  2,  0,  0,  0,  0,  2,-10,
-    -10,  4,  8, 12, 12,  8,  4,-10,
-    -10,  6,  8, 14, 14,  8,  6,-10,
-    -10,  2, 12, 14, 14, 12,  2,-10,
-    -10, 10, 10, 12, 12, 10, 10,-10,
-    -10,  8,  2,  2,  2,  2,  8,-10,
-    -20,-10,-10,-10,-10,-10,-10,-20,
+    -20, -10, -10, -10, -10, -10, -10, -20, -10, 2, 0, 0, 0, 0, 2, -10, -10, 4,
+    8, 12, 12, 8, 4, -10, -10, 6, 8, 14, 14, 8, 6, -10, -10, 2, 12, 14, 14, 12,
+    2, -10, -10, 10, 10, 12, 12, 10, 10, -10, -10, 8, 2, 2, 2, 2, 8, -10, -20,
+    -10, -10, -10, -10, -10, -10, -20,
   ],
   r: [
-      0,  0,  0,  4,  4,  0,  0,  0,
-      8, 14, 14, 14, 14, 14, 14,  8,
-     -5,  0,  0,  0,  0,  0,  0, -5,
-     -5,  0,  0,  0,  0,  0,  0, -5,
-     -5,  0,  0,  0,  0,  0,  0, -5,
-     -5,  0,  0,  0,  0,  0,  0, -5,
-     -5,  0,  0,  0,  0,  0,  0, -5,
-      0,  0,  4, 10, 10,  4,  0,  0,
+    0, 0, 0, 4, 4, 0, 0, 0, 8, 14, 14, 14, 14, 14, 14, 8, -5, 0, 0, 0, 0, 0, 0,
+    -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0,
+    0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 4, 10, 10, 4, 0, 0,
   ],
   q: [
-    -20,-10,-10, -5, -5,-10,-10,-20,
-    -10,  0,  0,  0,  0,  0,  0,-10,
-    -10,  0,  6,  6,  6,  6,  0,-10,
-     -5,  0,  6,  8,  8,  6,  0, -5,
-      0,  0,  6,  8,  8,  6,  0, -5,
-    -10,  5,  6,  6,  6,  6,  0,-10,
-    -10,  0,  5,  0,  0,  0,  0,-10,
-    -20,-10,-10, -5, -5,-10,-10,-20,
+    -20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 6,
+    6, 6, 6, 0, -10, -5, 0, 6, 8, 8, 6, 0, -5, 0, 0, 6, 8, 8, 6, 0, -5, -10, 5,
+    6, 6, 6, 6, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10,
+    -10, -20,
   ],
   k: [
-    -30,-40,-40,-50,-50,-40,-40,-30,
-    -30,-40,-40,-50,-50,-40,-40,-30,
-    -30,-40,-40,-50,-50,-40,-40,-30,
-    -30,-40,-40,-50,-50,-40,-40,-30,
-    -20,-30,-30,-40,-40,-30,-30,-20,
-    -10,-20,-20,-20,-20,-20,-20,-10,
-     20, 22,  0,  0,  0,  0, 22, 20,
-     20, 32, 12,  0,  0, 12, 32, 20,
+    -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40,
+    -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40,
+    -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20,
+    -20, -20, -10, 20, 22, 0, 0, 0, 0, 22, 20, 20, 32, 12, 0, 0, 12, 32, 20,
   ],
 };
 
@@ -121,20 +95,31 @@ function quiescence(
   alpha: number,
   beta: number,
   colorSign: number,
-  qDepth: number
+  qDepth: number,
+  deadline: number,
 ): number {
   const standPat = evaluateBoardCp(chess) * colorSign;
   if (standPat >= beta) return beta;
   if (standPat > alpha) alpha = standPat;
-  if (qDepth <= 0) return alpha;
+  if (qDepth <= 0 || performance.now() >= deadline) return alpha;
 
   const captures = orderMoves(
-    chess.moves({ verbose: true }).filter((m) => Boolean(m.captured) || Boolean(m.promotion))
+    chess
+      .moves({ verbose: true })
+      .filter((m) => Boolean(m.captured) || Boolean(m.promotion)),
   );
 
   for (const m of captures) {
+    if (performance.now() >= deadline) break;
     chess.move(m);
-    const score = -quiescence(chess, -beta, -alpha, -colorSign, qDepth - 1);
+    const score = -quiescence(
+      chess,
+      -beta,
+      -alpha,
+      -colorSign,
+      qDepth - 1,
+      deadline,
+    );
     chess.undo();
     if (score >= beta) return beta;
     if (score > alpha) alpha = score;
@@ -148,13 +133,13 @@ function negamax(
   alpha: number,
   beta: number,
   colorSign: number,
-  deadline: number
+  deadline: number,
 ): number {
   if (chess.isGameOver()) {
     return evaluateBoardCp(chess) * colorSign;
   }
   if (depth <= 0 || performance.now() > deadline) {
-    return quiescence(chess, alpha, beta, colorSign, 2);
+    return quiescence(chess, alpha, beta, colorSign, 2, deadline);
   }
 
   const moves = orderMoves(chess.moves({ verbose: true }));
@@ -183,7 +168,7 @@ export interface EvaluatedMove {
 export function searchTopMoves(
   fen: string,
   depth = 2,
-  timeBudgetMs = 180
+  timeBudgetMs = 180,
 ): EvaluatedMove[] {
   const chess = new Chess(fen);
   const moves = orderMoves(chess.moves({ verbose: true }));
@@ -194,6 +179,7 @@ export function searchTopMoves(
   const results: EvaluatedMove[] = [];
 
   for (const m of moves) {
+    if (results.length && performance.now() >= deadline) break;
     chess.move(m);
     let scoreSideCp: number;
     if (chess.isCheckmate()) {
@@ -207,7 +193,7 @@ export function searchTopMoves(
         -12000,
         12000,
         -colorSign,
-        deadline
+        deadline,
       );
     }
     chess.undo();
@@ -238,7 +224,11 @@ export function pickBotMove(fen: string, bot: BotProfile): Move | null {
   }
 
   // Beginner blunder simulation: occasionally pick a plausible-looking non-optimal move
-  if (bot.blunderRate > 0 && Math.random() < bot.blunderRate && candidates.length > 2) {
+  if (
+    bot.blunderRate > 0 &&
+    Math.random() < bot.blunderRate &&
+    candidates.length > 2
+  ) {
     const poolEnd = Math.min(candidates.length, bot.elo < 500 ? 10 : 6);
     const poolStart = Math.min(1, poolEnd - 1);
     const idx = poolStart + Math.floor(Math.random() * (poolEnd - poolStart));
@@ -267,7 +257,7 @@ export function pickBotMove(fen: string, bot: BotProfile): Move | null {
 
 export function getBestHintMove(
   fen: string,
-  depth = 2
+  depth = 2,
 ): { from: Square; to: Square; san: string; scoreWhiteCp: number } | null {
   const top = searchTopMoves(fen, depth, 180);
   if (top.length === 0) return null;
@@ -332,4 +322,156 @@ export function computeMaterial(chess: Chess): {
     blackCaptured,
     whiteAdvantage: wPoints - bPoints,
   };
+}
+
+const THREAT_VALUES: Record<PieceSymbol, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 99,
+};
+
+type BoardCell = ReturnType<Chess["board"]>[number][number];
+
+function attackersOfSquare(
+  board: BoardCell[][],
+  tr: number,
+  tc: number,
+  byColor: "w" | "b",
+): PieceSymbol[] {
+  const found: PieceSymbol[] = [];
+  const inBounds = (r: number, c: number) => r >= 0 && r < 8 && c >= 0 && c < 8;
+
+  // Pawn attacks (white attacks upward r-1, so white pawn attacking tr is at tr+1)
+  const pawnRow = byColor === "w" ? tr + 1 : tr - 1;
+  for (const dc of [-1, 1]) {
+    if (inBounds(pawnRow, tc + dc)) {
+      const cell = board[pawnRow][tc + dc];
+      if (cell && cell.color === byColor && cell.type === "p") found.push("p");
+    }
+  }
+
+  // Knight attacks
+  const knightSteps = [
+    [-2, -1],
+    [-2, 1],
+    [-1, -2],
+    [-1, 2],
+    [1, -2],
+    [1, 2],
+    [2, -1],
+    [2, 1],
+  ] as const;
+  for (const [dr, dc] of knightSteps) {
+    const r = tr + dr;
+    const c = tc + dc;
+    if (inBounds(r, c)) {
+      const cell = board[r][c];
+      if (cell && cell.color === byColor && cell.type === "n") found.push("n");
+    }
+  }
+
+  // King attacks
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const r = tr + dr;
+      const c = tc + dc;
+      if (inBounds(r, c)) {
+        const cell = board[r][c];
+        if (cell && cell.color === byColor && cell.type === "k")
+          found.push("k");
+      }
+    }
+  }
+
+  // Sliding rook/queen rays
+  const ortho = [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ] as const;
+  for (const [dr, dc] of ortho) {
+    let r = tr + dr;
+    let c = tc + dc;
+    while (inBounds(r, c)) {
+      const cell = board[r][c];
+      if (cell) {
+        if (
+          cell.color === byColor &&
+          (cell.type === "r" || cell.type === "q")
+        ) {
+          found.push(cell.type);
+        }
+        break;
+      }
+      r += dr;
+      c += dc;
+    }
+  }
+
+  // Sliding bishop/queen rays
+  const diag = [
+    [-1, -1],
+    [-1, 1],
+    [1, -1],
+    [1, 1],
+  ] as const;
+  for (const [dr, dc] of diag) {
+    let r = tr + dr;
+    let c = tc + dc;
+    while (inBounds(r, c)) {
+      const cell = board[r][c];
+      if (cell) {
+        if (
+          cell.color === byColor &&
+          (cell.type === "b" || cell.type === "q")
+        ) {
+          found.push(cell.type);
+        }
+        break;
+      }
+      r += dr;
+      c += dc;
+    }
+  }
+
+  return found;
+}
+
+/**
+ * Finds squares where `side` has a non-king piece that is hanging:
+ * attacked by the opponent and either undefended, outnumbered, or attacked by a cheaper piece.
+ */
+export function findHangingSquares(fen: string, side: "w" | "b"): Square[] {
+  const chess = new Chess(fen);
+  const board = chess.board();
+  const opp: "w" | "b" = side === "w" ? "b" : "w";
+  const hanging: Square[] = [];
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (!cell || cell.color !== side || cell.type === "k") continue;
+      const attackers = attackersOfSquare(board, r, c, opp);
+      if (attackers.length === 0) continue;
+      const defenders = attackersOfSquare(board, r, c, side);
+      const lowestAttacker = Math.min(
+        ...attackers.map((t) => THREAT_VALUES[t]),
+      );
+      const pieceValue = THREAT_VALUES[cell.type];
+      if (
+        defenders.length === 0 ||
+        lowestAttacker < pieceValue ||
+        attackers.length > defenders.length
+      ) {
+        hanging.push(cell.square);
+      }
+    }
+  }
+
+  return hanging;
 }

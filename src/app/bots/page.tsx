@@ -49,6 +49,7 @@ export default function Bots() {
                   onClick={() => select(b)}
                 >
                   <BotAvatar
+                    botId={b.id}
                     bg={b.avatarBg}
                     eyeColor={b.avatarEye}
                     eyeStyle={b.eyeStyle}
@@ -71,6 +72,7 @@ export default function Bots() {
         </div>
         <section className="panel setup">
           <BotAvatar
+            botId={bot.id}
             size="lg"
             bg={bot.avatarBg}
             eyeColor={bot.avatarEye}

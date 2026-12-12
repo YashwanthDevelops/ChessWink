@@ -13,6 +13,8 @@ import {
   Play,
   Pause,
   Info,
+  Copy,
+  Check,
 } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import { useReview } from "@/engine/client";
@@ -250,6 +252,7 @@ function Replay({
     } | null>(null),
     [feedback, setFeedback] = useState(""),
     [details, setDetails] = useState(""),
+    [copied, setCopied] = useState<"" | "pgn" | "fen">(""),
     [spot, setSpot] = useState(false),
     [fx, setFx] = useState(0);
   const m = moves[ply - 1],
@@ -641,6 +644,40 @@ function Replay({
                 </button>
               )}
             <div className="review-actions">{children}</div>
+            <div className="flex gap-2 mt-2">
+              <button
+                type="button"
+                className="quiet flex-1"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(game.pgn);
+                    setCopied("pgn");
+                    setTimeout(() => setCopied(""), 1600);
+                  } catch {
+                    // clipboard unavailable
+                  }
+                }}
+              >
+                {copied === "pgn" ? <Check /> : <Copy />}
+                {copied === "pgn" ? "PGN copied" : "Copy PGN"}
+              </button>
+              <button
+                type="button"
+                className="quiet flex-1"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(fen);
+                    setCopied("fen");
+                    setTimeout(() => setCopied(""), 1600);
+                  } catch {
+                    // clipboard unavailable
+                  }
+                }}
+              >
+                {copied === "fen" ? <Check /> : <Copy />}
+                {copied === "fen" ? "FEN copied" : "Copy FEN"}
+              </button>
+            </div>
           </div>
           <div className="review-stats">
             <h3>Your moves</h3>

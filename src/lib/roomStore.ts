@@ -33,6 +33,7 @@ export interface MultiplayerRoom {
   winner: "w" | "b" | "draw" | null;
   termination: string | null;
   rematchVotes: ("w" | "b")[];
+  lastEmote?: { from: "w" | "b"; text: string; at: number } | null;
 }
 
 export interface PublicRoomSnapshot {
@@ -57,6 +58,7 @@ export interface PublicRoomSnapshot {
   winner: "w" | "b" | "draw" | null;
   termination: string | null;
   rematchVotes: ("w" | "b")[];
+  lastEmote: { from: "w" | "b"; text: string; at: number } | null;
 }
 
 type Listener = (snapshot: PublicRoomSnapshot) => void;
@@ -194,6 +196,7 @@ export function toPublicSnapshot(room: MultiplayerRoom): PublicRoomSnapshot {
     winner: room.winner,
     termination: room.termination,
     rematchVotes: room.rematchVotes,
+    lastEmote: room.lastEmote ?? null,
   };
 }
 
@@ -219,6 +222,7 @@ export function subscribeRoom(raw: string, fn: Listener) {
       snap.status,
       snap.drawOfferFrom,
       snap.rematchVotes,
+      snap.lastEmote?.at,
       snap.turnStartedAt === null
         ? [snap.whiteMs, snap.blackMs]
         : snap.turnStartedAt +
@@ -507,7 +511,9 @@ function action(params: {
     | "acceptDraw"
     | "declineDraw"
     | "addTime"
-    | "rematch";
+    | "rematch"
+    | "emote";
+  text?: string;
 }): { ok: true; room: PublicRoomSnapshot } | { ok: false; error: string } {
   const room = load(params.code);
   if (!room) return { ok: false, error: "Room not found" };
@@ -555,6 +561,15 @@ function action(params: {
         else room.whiteMs += 15_000;
       }
       break;
+    case "emote": {
+      const safe = String(params.text ?? "")
+        .trim()
+        .slice(0, 24);
+      if (safe) {
+        room.lastEmote = { from: seat, text: safe, at: now };
+      }
+      break;
+    }
     case "rematch":
       if (room.status === "finished") {
         if (!room.rematchVotes.includes(seat)) {

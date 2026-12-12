@@ -45,6 +45,7 @@ export function PlayModal({ close }: { close: () => void }) {
         <Link href={playUrl(bot.id, "untimed", "coach")}>
           Coach<small>Learn as you play</small>
           <BotAvatar
+            botId={bot.id}
             bg="#75d7b4"
             eyeColor="#122620"
             eyeStyle="wide"
@@ -53,7 +54,12 @@ export function PlayModal({ close }: { close: () => void }) {
         </Link>
         <Link href="/bots">
           Bots<small>Choose a rival</small>
-          <BotAvatar bg="#ff795c" eyeColor="#301910" eyeStyle="angry" />
+          <BotAvatar
+            botId="klara-1950"
+            bg="#ff795c"
+            eyeColor="#301910"
+            eyeStyle="angry"
+          />
         </Link>
         <Link href="/friends">
           Friends<small>Invite or join</small>

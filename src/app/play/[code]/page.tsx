@@ -441,29 +441,63 @@ export default function FriendRoom() {
               .join(" ")
               .replace(/\*$/, "")}
           </div>
-          {player && playing && (
-            <div className="match-controls">
-              <button
-                className="icon"
-                aria-label="Resign"
-                onClick={() => show("resign")}
-              >
-                <Flag />
-              </button>
-              <button
-                className="icon"
-                aria-label="Offer draw"
-                disabled={!!room.drawOfferFrom}
-                onClick={() => act("offerDraw")}
-              >
-                <Handshake />
-              </button>
-              {room.whiteBaseMs > 0 && (
-                <button className="sub" onClick={() => act("addTime")}>
-                  Give 15s
-                </button>
-              )}
+          {room.lastEmote && (
+            <div className="bot-bubble" aria-live="polite">
+              <p>
+                <strong>
+                  {room.lastEmote.from === role
+                    ? "You"
+                    : (room.lastEmote.from === "w"
+                        ? room.whiteName
+                        : room.blackName) || "Friend"}
+                  :
+                </strong>{" "}
+                {room.lastEmote.text}
+              </p>
             </div>
+          )}
+          {player && playing && (
+            <>
+              <div
+                className="filters"
+                role="group"
+                aria-label="Quick reactions"
+              >
+                {["Good luck!", "Nice move!", "Oops!", "GG"].map((txt) => (
+                  <button
+                    key={txt}
+                    type="button"
+                    onClick={() =>
+                      void send({ type: "action", action: "emote", text: txt })
+                    }
+                  >
+                    {txt}
+                  </button>
+                ))}
+              </div>
+              <div className="match-controls">
+                <button
+                  className="icon"
+                  aria-label="Resign"
+                  onClick={() => show("resign")}
+                >
+                  <Flag />
+                </button>
+                <button
+                  className="icon"
+                  aria-label="Offer draw"
+                  disabled={!!room.drawOfferFrom}
+                  onClick={() => act("offerDraw")}
+                >
+                  <Handshake />
+                </button>
+                {room.whiteBaseMs > 0 && (
+                  <button className="sub" onClick={() => act("addTime")}>
+                    Give 15s
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </aside>
       </main>

@@ -524,21 +524,46 @@ function Game({
       <main className="match-body">
         <div className="game-board">
           {row(orientation === "w" ? "b" : "w")}
+          {!s.zen && (
+            <div className="bot-speech-bar" aria-live="polite">
+              <p>“{botLine}”</p>
+            </div>
+          )}
+          {coach && (
+            <div
+              className="evaluation"
+              role="meter"
+              aria-label="Position evaluation"
+              aria-valuenow={Number(evalPawns.toFixed(1))}
+            >
+              <i
+                style={{
+                  width: 50 + 47 * Math.tanh(evalPawns / 4.2) + "%",
+                }}
+              />
+              <span
+                className={
+                  evalPawns >= 0
+                    ? "eval-score white-lead"
+                    : "eval-score black-lead"
+                }
+              >
+                {Math.abs(evalPawns) >= 80
+                  ? evalPawns > 0
+                    ? "+M"
+                    : "-M"
+                  : Math.abs(evalPawns) < 0.05
+                    ? "0.0"
+                    : (evalPawns > 0 ? "+" : "") + evalPawns.toFixed(1)}
+              </span>
+            </div>
+          )}
           <div
             className="board-frame relative"
             onPointerDownCapture={() => {
               if (!live) seek(count);
             }}
           >
-            {coach && (
-              <div className="evaluation">
-                <i
-                  style={{
-                    width: 50 + 48 * Math.tanh(evalPawns / 5) + "%",
-                  }}
-                />
-              </div>
-            )}
             <TempoBoard
               fen={fen}
               orientation={orientation}

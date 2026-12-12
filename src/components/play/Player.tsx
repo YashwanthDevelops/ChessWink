@@ -38,6 +38,7 @@ export function Player({
         <>
           {bot ? (
             <BotAvatar
+              botId={bot.id}
               bg={bot.avatarBg}
               eyeColor={bot.avatarEye}
               eyeStyle={bot.eyeStyle}

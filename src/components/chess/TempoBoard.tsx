@@ -31,6 +31,7 @@ export interface BoardArrow {
   from: Square;
   to: Square;
   color?: string;
+  icon?: "bolt" | "pin";
 }
 
 export interface TempoBoardProps {
@@ -47,6 +48,8 @@ export interface TempoBoardProps {
     square: Square;
     classification: MoveClassification;
     fxKey: number;
+    banner?: string;
+    spotlight?: boolean;
   } | null;
   /** Optional queued premove highlight */
   allowPremove?: boolean;
@@ -292,13 +295,7 @@ export function TempoBoard({
       delay,
     );
     return () => window.clearTimeout(timer);
-  }, [
-    badgeKey,
-    badgeSquare,
-    badgeClassification,
-    reduced,
-    speed,
-  ]);
+  }, [badgeKey, badgeSquare, badgeClassification, reduced, speed]);
 
   // User right-click drawn arrows & highlighted squares
   const [userArrows, setUserArrows] = React.useState<BoardArrow[]>([]);
@@ -865,12 +862,14 @@ export function TempoBoard({
                 const rightX = endX + uy * headW;
                 const rightY = endY - ux * headW;
 
+                const midX = (x1 + cornerX) / 2;
+                const midY = (y1 + cornerY) / 2;
                 return (
                   <motion.g
                     key={`${arrow.from}-${arrow.to}-${i}`}
                     initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 0.9, scale: 1 }}
-                    transition={{ duration: 0.16, ease: EASE_DECISIVE }}
+                    animate={{ opacity: 0.94, scale: 1 }}
+                    transition={{ duration: 0.18, ease: EASE_DECISIVE }}
                   >
                     <path
                       d={`M ${x1} ${y1} L ${cornerX} ${cornerY} L ${endX} ${endY}`}
@@ -884,6 +883,37 @@ export function TempoBoard({
                       points={`${tipX},${tipY} ${leftX},${leftY} ${rightX},${rightY}`}
                       fill={fill}
                     />
+                    {arrow.icon === "bolt" && (
+                      <g transform={`translate(${midX}, ${midY})`}>
+                        <circle
+                          r="22"
+                          fill="#FFFFFF"
+                          stroke="rgba(20,20,24,0.18)"
+                          strokeWidth="2.5"
+                        />
+                        <path
+                          d="M2 -12 L-8 2 H-1 L-3 12 L8 -2 H1 Z"
+                          fill="#18181F"
+                        />
+                      </g>
+                    )}
+                    {arrow.icon === "pin" && (
+                      <g transform={`translate(${midX}, ${midY})`}>
+                        <circle
+                          r="22"
+                          fill="#8E7BFF"
+                          stroke="rgba(255,255,255,0.45)"
+                          strokeWidth="2.5"
+                        />
+                        <circle cx="3" cy="-4" r="6" fill="#18181F" />
+                        <path
+                          d="M-1 0 L-9 9"
+                          stroke="#18181F"
+                          strokeWidth="4"
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    )}
                   </motion.g>
                 );
               }
@@ -901,13 +931,15 @@ export function TempoBoard({
               const rightY = endY - ux * headW;
               const tipX = endX + ux * headLen;
               const tipY = endY + uy * headLen;
+              const midX = (x1 + endX) / 2;
+              const midY = (y1 + endY) / 2;
 
               return (
                 <motion.g
                   key={`${arrow.from}-${arrow.to}-${i}`}
                   initial={{ opacity: 0 }}
-                  animate={{ opacity: 0.9, scale: 1 }}
-                  transition={{ duration: 0.16, ease: EASE_DECISIVE }}
+                  animate={{ opacity: 0.94, scale: 1 }}
+                  transition={{ duration: 0.18, ease: EASE_DECISIVE }}
                 >
                   <line
                     x1={x1}
@@ -922,6 +954,37 @@ export function TempoBoard({
                     points={`${tipX},${tipY} ${leftX},${leftY} ${rightX},${rightY}`}
                     fill={fill}
                   />
+                  {arrow.icon === "bolt" && (
+                    <g transform={`translate(${midX}, ${midY})`}>
+                      <circle
+                        r="22"
+                        fill="#FFFFFF"
+                        stroke="rgba(20,20,24,0.18)"
+                        strokeWidth="2.5"
+                      />
+                      <path
+                        d="M2 -12 L-8 2 H-1 L-3 12 L8 -2 H1 Z"
+                        fill="#18181F"
+                      />
+                    </g>
+                  )}
+                  {arrow.icon === "pin" && (
+                    <g transform={`translate(${midX}, ${midY})`}>
+                      <circle
+                        r="22"
+                        fill="#8E7BFF"
+                        stroke="rgba(255,255,255,0.45)"
+                        strokeWidth="2.5"
+                      />
+                      <circle cx="3" cy="-4" r="6" fill="#18181F" />
+                      <path
+                        d="M-1 0 L-9 9"
+                        stroke="#18181F"
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                      />
+                    </g>
+                  )}
                 </motion.g>
               );
             })}
@@ -937,6 +1000,8 @@ export function TempoBoard({
               col={squareToVisual(settledBadge.square, orientation).col}
               row={squareToVisual(settledBadge.square, orientation).row}
               fxKey={settledBadge.fxKey}
+              banner={settledBadge.banner}
+              spotlight={settledBadge.spotlight}
             />
           )}
         </AnimatePresence>

@@ -19,12 +19,13 @@ export function ClassificationIcon({
           viewBox="0 0 24 24"
           fill="currentColor"
           className={className}
+          style={{ transform: "skewX(-7deg)" }}
           aria-hidden="true"
         >
-          <rect x="6.2" y="3.5" width="3.8" height="11.2" rx="1.9" />
-          <circle cx="8.1" cy="18.6" r="2.1" />
-          <rect x="14" y="3.5" width="3.8" height="11.2" rx="1.9" />
-          <circle cx="15.9" cy="18.6" r="2.1" />
+          <rect x="6.2" y="3.5" width="3.9" height="11.2" rx="1.6" />
+          <circle cx="8.15" cy="18.7" r="2.15" />
+          <rect x="13.9" y="3.5" width="3.9" height="11.2" rx="1.6" />
+          <circle cx="15.85" cy="18.7" r="2.15" />
         </svg>
       );
     case "great":
@@ -33,10 +34,11 @@ export function ClassificationIcon({
           viewBox="0 0 24 24"
           fill="currentColor"
           className={className}
+          style={{ transform: "skewX(-7deg)" }}
           aria-hidden="true"
         >
-          <rect x="9.9" y="3.2" width="4.2" height="11.6" rx="2.1" />
-          <circle cx="12" cy="18.7" r="2.3" />
+          <rect x="9.8" y="3.2" width="4.4" height="11.6" rx="1.8" />
+          <circle cx="12" cy="18.8" r="2.35" />
         </svg>
       );
     case "best":
@@ -82,6 +84,7 @@ export function ClassificationIcon({
           viewBox="0 0 24 24"
           fill="currentColor"
           className={className}
+          style={{ transform: "skewX(-5deg)" }}
           aria-hidden="true"
         >
           <path d="M5.4 8.2c0-2.5 2-4.3 4.5-4.3 2.4 0 4.2 1.5 4.2 3.7 0 1.5-.7 2.5-2.1 3.4-.9.6-1.2 1.1-1.2 2v.7H7.9v-.9c0-1.5.6-2.4 1.8-3.2.9-.6 1.3-1.1 1.3-1.9 0-.8-.6-1.4-1.4-1.4-.9 0-1.5.6-1.6 1.9H5.4z" />
@@ -96,6 +99,7 @@ export function ClassificationIcon({
           viewBox="0 0 24 24"
           fill="currentColor"
           className={className}
+          style={{ transform: "skewX(-5deg)" }}
           aria-hidden="true"
         >
           <path d="M7.3 8.4c0-2.7 2.2-4.7 5-4.7 2.7 0 4.7 1.7 4.7 4.2 0 1.7-.8 2.8-2.4 3.8-1 .7-1.3 1.2-1.3 2.2v.8h-3.2v-1c0-1.7.7-2.7 2-3.6 1-.7 1.5-1.2 1.5-2.1 0-.9-.7-1.6-1.6-1.6-1 0-1.7.7-1.8 2H7.3z" />
@@ -108,6 +112,7 @@ export function ClassificationIcon({
           viewBox="0 0 24 24"
           fill="currentColor"
           className={className}
+          style={{ transform: "skewX(-5deg)" }}
           aria-hidden="true"
         >
           <path d="M3.2 8.2c0-2.4 1.8-4.1 4.1-4.1 2.2 0 3.8 1.4 3.8 3.5 0 1.4-.7 2.4-1.9 3.2-.8.6-1.1 1-1.1 1.9v.7H5.5v-.9c0-1.4.6-2.3 1.6-3 .8-.6 1.2-1 1.2-1.8 0-.8-.5-1.3-1.2-1.3-.8 0-1.3.6-1.4 1.8H3.2z" />

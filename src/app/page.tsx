@@ -2,10 +2,10 @@
 import Link from "next/link";
 import {
   Fire,
-  ArrowUpRight,
+  CaretRight,
   ArrowRight,
   UsersThree,
-  ClockCountdown,
+  ChartLineUp,
   CheckCircle,
 } from "@phosphor-icons/react";
 import { Tactic, Progress } from "@/components/play/Tactic";
@@ -32,7 +32,8 @@ export default function Home() {
     ? Number(lessonMove[1]) * 2 - (lessonMove[2] === ". " ? 1 : 0)
     : null;
   const hasMistake =
-    !!last?.lesson && /inaccuracy|mistake|blunder|stronger|miss/i.test(last.lesson);
+    !!last?.lesson &&
+    /inaccuracy|mistake|blunder|stronger|miss/i.test(last.lesson);
   return (
     <div className="wrap home">
       <div className="headline">
@@ -112,7 +113,11 @@ export default function Home() {
         <section className="previous-lesson-card">
           <div>
             <span className="eyebrow">YOUR LAST GAME</span>
-            <h2>{hasMistake ? "One move worth another look" : "Keep learning from your last game"}</h2>
+            <h2>
+              {hasMistake
+                ? "One move worth another look"
+                : "Keep learning from your last game"}
+            </h2>
             <p>
               <strong>{lessonLabel}</strong>
               {" · "}
@@ -127,7 +132,9 @@ export default function Home() {
                 : `/games?review=${encodeURIComponent(last.id)}`
             }
           >
-            {retryPly && hasMistake ? `Retry ${lessonLabel}` : "Open game review"}
+            {retryPly && hasMistake
+              ? `Retry ${lessonLabel}`
+              : "Open game review"}
             <ArrowRight />
           </Link>
         </section>
@@ -135,14 +142,14 @@ export default function Home() {
       <div className="shortcuts">
         {last ? (
           <Link href={"/games?review=" + last.id}>
-            <ClockCountdown />
+            <ChartLineUp weight="fill" />
             <span>
               Last game
               <small>
                 {last.opponentName} · {last.result}
               </small>
             </span>
-            <ArrowUpRight />
+            <CaretRight weight="bold" />
           </Link>
         ) : (
           <Link href={active ? "/puzzles" : playUrl(bot.id, "untimed")}>
@@ -157,7 +164,7 @@ export default function Home() {
                 {active ? "Tactics training" : bot.tier + " · " + bot.elo}
               </small>
             </span>
-            <ArrowUpRight />
+            <CaretRight weight="bold" />
           </Link>
         )}
         <Link href="/friends">
@@ -165,7 +172,7 @@ export default function Home() {
           <span>
             Play a friend<small>Invite by link or code</small>
           </span>
-          <ArrowUpRight />
+          <CaretRight weight="bold" />
         </Link>
       </div>
     </div>

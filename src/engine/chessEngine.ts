@@ -475,3 +475,86 @@ export function findHangingSquares(fen: string, side: "w" | "b"): Square[] {
 
   return hanging;
 }
+
+/**
+ * Detects real pins created by a sliding piece (`b`, `r`, `q`) belonging to `attackerColor`
+ * through a single enemy piece onto the enemy king or queen.
+ */
+export function detectPinArrows(
+  fen: string,
+  attackerColor: "w" | "b",
+  onlyFrom?: Square,
+): { from: Square; to: Square }[] {
+  const chess = new Chess(fen);
+  const board = chess.board();
+  const opp: "w" | "b" = attackerColor === "w" ? "b" : "w";
+  const inBounds = (r: number, c: number) => r >= 0 && r < 8 && c >= 0 && c < 8;
+  const pins: { from: Square; to: Square }[] = [];
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (!cell || cell.color !== attackerColor) continue;
+      if (onlyFrom && cell.square !== onlyFrom) continue;
+      if (cell.type !== "b" && cell.type !== "r" && cell.type !== "q") continue;
+
+      const dirs: readonly (readonly [number, number])[] =
+        cell.type === "b"
+          ? [
+              [-1, -1],
+              [-1, 1],
+              [1, -1],
+              [1, 1],
+            ]
+          : cell.type === "r"
+            ? [
+                [-1, 0],
+                [1, 0],
+                [0, -1],
+                [0, 1],
+              ]
+            : [
+                [-1, -1],
+                [-1, 1],
+                [1, -1],
+                [1, 1],
+                [-1, 0],
+                [1, 0],
+                [0, -1],
+                [0, 1],
+              ];
+
+      for (const [dr, dc] of dirs) {
+        let rr = r + dr;
+        let cc = c + dc;
+        let shield: BoardCell = null;
+        while (inBounds(rr, cc)) {
+          const cur = board[rr][cc];
+          if (cur) {
+            if (!shield) {
+              if (cur.color === opp && cur.type !== "k") {
+                shield = cur;
+              } else {
+                break;
+              }
+            } else {
+              if (
+                cur.color === opp &&
+                (cur.type === "k" ||
+                  (cur.type === "q" &&
+                    THREAT_VALUES[shield.type] < THREAT_VALUES.q))
+              ) {
+                pins.push({ from: cell.square, to: cur.square });
+              }
+              break;
+            }
+          }
+          rr += dr;
+          cc += dc;
+        }
+      }
+    }
+  }
+
+  return pins;
+}

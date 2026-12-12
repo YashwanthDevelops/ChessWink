@@ -32,7 +32,9 @@ import {
   MOVE_CLASSIFICATIONS as quality,
   type MoveClassification,
 } from "@/lib/tokens";
-import { TempoBoard } from "@/components/chess/TempoBoard";
+import { TempoBoard, type BoardArrow } from "@/components/chess/TempoBoard";
+import { BotAvatar, type BotMood } from "@/components/chess/BotAvatar";
+import { detectPinArrows } from "@/engine/chessEngine";
 import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider";
 import { soundEngine } from "@/lib/sound";
 import { Sheet } from "@/components/ui/Sheet";
@@ -218,7 +220,7 @@ export function SummaryReviewPanel({
       active = false;
     };
   }, [game.id]);
-  const { review, failed } = useReview(
+  const { review, progress, failed } = useReview(
     cached === null ? game.pgn : null,
     game.playerColor,
     cached ?? undefined,
@@ -226,20 +228,57 @@ export function SummaryReviewPanel({
   useEffect(() => {
     if (review && !cached) void cachedReview(game.id, review).catch(() => {});
   }, [game.id, review, cached]);
-  if (!review)
+  if (!review) {
+    const pct =
+      progress && progress.total > 0
+        ? Math.min(100, Math.round((progress.done / progress.total) * 100))
+        : 18;
+    const isEmpty = !game.pgn.trim();
     return (
-      <div className="loading">
-        <p role="status">
-          {!game.pgn.trim()
-            ? "No moves to review."
-            : failed
-              ? "This game could not be analyzed."
-              : "Reviewing your game…"}
-        </p>
-        <Link href="/games">Game history</Link>
-        {children}
+      <div className="analysis-overlay">
+        <div
+          className="analysis-modal"
+          role="dialog"
+          aria-label="Analyzing game"
+        >
+          <BotAvatar
+            size="lg"
+            bg="#2DD4BF"
+            eyeColor="#0A201E"
+            eyeStyle="round"
+            mood={isEmpty || failed ? "surprised" : "thinking"}
+          />
+          <h2>
+            {isEmpty
+              ? "No moves to review"
+              : failed
+                ? "Analysis unavailable"
+                : "Reviewing your match"}
+          </h2>
+          <p className="muted" role="status">
+            {isEmpty
+              ? "Play at least one move to unlock Stockfish 19 Game Review."
+              : failed
+                ? "Stockfish could not analyze this game. Try again from Games."
+                : progress && progress.total > 0
+                  ? `Stockfish 19 · Evaluating move ${progress.done} of ${progress.total}`
+                  : "Starting Stockfish 19 engine…"}
+          </p>
+          {!isEmpty && !failed && (
+            <div className="analysis-bar">
+              <i style={{ width: `${pct}%` }} />
+            </div>
+          )}
+          <div className="analysis-actions">
+            <Link href="/games" className="sub">
+              Back to games
+            </Link>
+            {children}
+          </div>
+        </div>
       </div>
     );
+  }
   return (
     <Replay
       game={game}
@@ -415,6 +454,7 @@ function Replay({
     if (bestLineStep === null || !m?.bestLineSan?.length) return null;
     const c = new Chess(m.fenBefore);
     let lastPv: { from: Square; to: Square; san: string } | null = null;
+    let nextArrow: { from: Square; to: Square } | null = null;
     const limit = Math.min(bestLineStep, m.bestLineSan.length);
     for (let i = 0; i < limit; i++) {
       try {
@@ -425,8 +465,132 @@ function Replay({
         break;
       }
     }
-    return { fen: c.fen(), lastMove: lastPv };
+    // Compute arrow for the next move in the PV (or the just-played move)
+    if (limit < m.bestLineSan.length) {
+      const probe = new Chess(c.fen());
+      try {
+        const upcoming = probe.move(m.bestLineSan[limit]);
+        if (upcoming) nextArrow = { from: upcoming.from, to: upcoming.to };
+      } catch {
+        // ignore
+      }
+    } else if (lastPv) {
+      nextArrow = { from: lastPv.from, to: lastPv.to };
+    }
+    return { fen: c.fen(), lastMove: lastPv, arrow: nextArrow };
   }, [bestLineStep, m]);
+
+  function startBestLine() {
+    if (!m?.bestLineSan?.length) return;
+    setAutoPlay(false);
+    setRetry(false);
+    setSolution(null);
+    setBestLineStep(0);
+    soundEngine.play("click");
+    clearTimeout(replayTimer.current);
+    replayTimer.current = window.setTimeout(() => {
+      setBestLineStep(1);
+      soundEngine.play(m.bestLineSan?.[0]?.includes("x") ? "capture" : "move");
+    }, 240);
+  }
+
+  const boardPly = presentingPly ?? ply;
+  const boardMove = moves[boardPly - 1];
+  const suggestion = Boolean(
+    m && negative.includes(m.classification) && m.bestMoveFrom && m.bestMoveTo,
+  );
+
+  const tacticalArrows = useMemo<BoardArrow[]>(() => {
+    if (bestLinePreview?.arrow) {
+      return [
+        {
+          from: bestLinePreview.arrow.from,
+          to: bestLinePreview.arrow.to,
+          color: "rgba(255, 255, 255, 0.88)",
+          icon: "bolt",
+        },
+      ];
+    }
+    if (retry && feedback.startsWith("Try again") && suggestion && m) {
+      return [
+        {
+          from: m.bestMoveFrom!,
+          to: m.bestMoveTo!,
+          color: "rgba(255, 255, 255, 0.88)",
+          icon: "bolt",
+        },
+      ];
+    }
+    if (!retry && boardMove) {
+      const out: BoardArrow[] = [];
+      if (
+        negative.includes(boardMove.classification) &&
+        boardMove.bestMoveFrom &&
+        boardMove.bestMoveTo
+      ) {
+        out.push({
+          from: boardMove.bestMoveFrom,
+          to: boardMove.bestMoveTo,
+          color: "rgba(255, 255, 255, 0.86)",
+          icon: "bolt",
+        });
+      }
+      const pins = detectPinArrows(
+        boardMove.fenAfter,
+        boardMove.color,
+        boardMove.to,
+      );
+      for (const pin of pins.slice(0, 1)) {
+        out.push({
+          from: pin.from,
+          to: pin.to,
+          color: "rgba(142, 123, 255, 0.78)",
+          icon: "pin",
+        });
+      }
+      return out;
+    }
+    return [];
+  }, [bestLinePreview, retry, feedback, suggestion, m, boardMove]);
+
+  const moveBanner = useMemo(() => {
+    if (!boardMove || retry || bestLinePreview) return undefined;
+    if (boardMove.san.endsWith("#")) return "CHECKMATE!";
+    switch (boardMove.classification) {
+      case "brilliant":
+        return boardMove.san.startsWith("Q") ? "QUEEN SACRIFICE!" : "BRILLIANT";
+      case "great":
+        return "GREAT!";
+      case "best":
+        return "BEST";
+      case "blunder":
+        return "BLUNDER";
+      case "miss":
+        return "MISSED WIN";
+      case "mistake":
+        return "MISTAKE";
+      default:
+        return undefined;
+    }
+  }, [boardMove, retry, bestLinePreview]);
+
+  const coachMood: BotMood = useMemo(() => {
+    if (retry && solution) return "happy";
+    if (!m) return "idle";
+    if (
+      m.classification === "brilliant" ||
+      m.classification === "great" ||
+      m.classification === "best"
+    )
+      return "happy";
+    if (
+      m.classification === "blunder" ||
+      m.classification === "miss" ||
+      m.classification === "mistake"
+    )
+      return "surprised";
+    return "idle";
+  }, [m, retry, solution]);
   const numberedBestLine = useMemo(() => {
     if (!m?.bestLineSan?.length) return [];
     const c = new Chess(m.fenBefore);
@@ -451,8 +615,6 @@ function Replay({
     });
   }, [m]);
 
-  const boardPly = presentingPly ?? ply;
-  const boardMove = moves[boardPly - 1];
   const fen = bestLinePreview
     ? bestLinePreview.fen
     : retry
@@ -545,8 +707,6 @@ function Replay({
     );
     soundEngine.play(correct ? "best" : "click");
   }
-  const suggestion =
-    m && negative.includes(m.classification) && m.bestMoveFrom && m.bestMoveTo;
   const explanation = m ? quality[m.classification] : null;
   const target = m?.color === game.playerColor && suggestion ? m : error;
   const engineStatus = useEngineStatus();
@@ -619,26 +779,27 @@ function Replay({
               }
               moveBadge={
                 solution
-                  ? { square: solution.to, classification: "best", fxKey: fx }
+                  ? {
+                      square: solution.to,
+                      classification: "best",
+                      fxKey: fx,
+                      banner: "BEST!",
+                    }
                   : !retry && !bestLinePreview && boardMove
                     ? {
                         square: boardMove.to,
                         classification: boardMove.classification,
                         fxKey: boardPly,
+                        banner: moveBanner,
+                        spotlight: Boolean(
+                          moveBanner &&
+                          (boardMove.classification === "brilliant" ||
+                            boardMove.san.endsWith("#")),
+                        ),
                       }
                     : null
               }
-              arrows={
-                retry && feedback.startsWith("Try again") && suggestion
-                  ? [
-                      {
-                        from: m.bestMoveFrom!,
-                        to: m.bestMoveTo!,
-                        color: "#ffcc4d",
-                      },
-                    ]
-                  : []
-              }
+              arrows={tacticalArrows}
             />
             {spot && m && (
               <div
@@ -721,24 +882,28 @@ function Replay({
           <div className="review-summary">
             <div className="line">
               <h2>Game review</h2>
-              <button
-                className="icon"
-                onClick={() => setDetails("Move guide")}
-                aria-label="Move guide"
-              >
-                <Info />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  className="icon"
+                  title="Replay from start"
+                  aria-label="Replay from start"
+                  onClick={() => {
+                    select(0);
+                    setAutoPlay(true);
+                  }}
+                >
+                  <ArrowCounterClockwise />
+                </button>
+                <button
+                  className="icon"
+                  title="Move guide"
+                  onClick={() => setDetails("Move guide")}
+                  aria-label="Move guide"
+                >
+                  <Info />
+                </button>
+              </div>
             </div>
-            <button
-              className="quiet review-replay-start"
-              onClick={() => {
-                select(0);
-                setAutoPlay(true);
-              }}
-            >
-              <Play weight="fill" />
-              Replay from start
-            </button>
             <Timeline review={review} ply={ply} select={select} />
             <div className="accuracy-compare">
               <div
@@ -807,90 +972,113 @@ function Replay({
                 })}
               </div>
             )}
-            <div className="coach-note" aria-live="polite">
-              {retry ? (
-                feedback ||
-                "Find the stronger move for " +
-                  (white ? "White" : "Black") +
-                  "."
-              ) : !m && whiteDecisions.length + blackDecisions.length === 0 ? (
-                estimateNote
-              ) : m && explanation ? (
-                <>
-                  <strong style={{ color: "var(--accent-focus)" }}>
-                    {m.color === game.playerColor ? "You" : game.opponentName} ·{" "}
-                    {explanation.label}
-                  </strong>{" "}
-                  {m.coachNote}
-                </>
-              ) : (
-                review.openingName
-              )}
-            </div>
-            {bestLineStep !== null && m?.bestLineSan?.length ? (
-              <div className="best-line-bar">
-                <div className="key-moments">
-                  {numberedBestLine.map((lineMove, idx) => (
-                    <button
-                      key={`${lineMove.san}-${idx}`}
-                      type="button"
-                      aria-pressed={bestLineStep === idx + 1}
-                      onClick={() => {
-                        setBestLineStep(idx + 1);
-                        soundEngine.play(
-                          lineMove.san.includes("x") ? "capture" : "move",
-                        );
-                      }}
-                    >
-                      {lineMove.label}
-                    </button>
-                  ))}
+            <div className="coach-card" aria-live="polite">
+              <BotAvatar
+                size="md"
+                bg="#2DD4BF"
+                eyeColor="#0A201E"
+                eyeStyle="round"
+                mood={coachMood}
+              />
+              <div className="coach-speech">
+                <div className="coach-speech-head">
+                  {m && explanation && !retry ? (
+                    <>
+                      <span
+                        className="coach-badge-dot"
+                        style={{
+                          background: explanation.colorVar,
+                          color: explanation.inkVar,
+                        }}
+                      >
+                        <ClassificationIcon
+                          classification={m.classification}
+                          className="size-[70%]"
+                        />
+                      </span>
+                      <strong>
+                        {label(m)} · {explanation.label}
+                      </strong>
+                    </>
+                  ) : (
+                    <strong>
+                      {retry ? "Find the best move" : review.openingName}
+                    </strong>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={() => setBestLineStep(null)}
-                >
-                  Back to game
-                </button>
+                <p>
+                  {retry
+                    ? feedback ||
+                      `Find the stronger move for ${white ? "White" : "Black"}.`
+                    : !m && whiteDecisions.length + blackDecisions.length === 0
+                      ? estimateNote
+                      : m && explanation
+                        ? m.coachNote
+                        : "Press Play or scrub the timeline to walk through every move."}
+                </p>
+
+                {/* Inline Show Best & Retry controls right inside the Coach card (no scrolling!) */}
+                {bestLineStep !== null && m?.bestLineSan?.length ? (
+                  <div className="coach-inline-actions">
+                    <div className="key-moments">
+                      {numberedBestLine.map((lineMove, idx) => (
+                        <button
+                          key={`${lineMove.san}-${idx}`}
+                          type="button"
+                          aria-pressed={bestLineStep === idx + 1}
+                          onClick={() => {
+                            setBestLineStep(idx + 1);
+                            soundEngine.play(
+                              lineMove.san.includes("x") ? "capture" : "move",
+                            );
+                          }}
+                        >
+                          {lineMove.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="quiet"
+                      onClick={() => setBestLineStep(null)}
+                    >
+                      Back to game
+                    </button>
+                  </div>
+                ) : (
+                  <div className="coach-inline-actions">
+                    {m &&
+                      negative.includes(m.classification) &&
+                      m.bestLineSan &&
+                      m.bestLineSan.length > 0 &&
+                      !retry && (
+                        <button
+                          type="button"
+                          className="coach-btn-best"
+                          onClick={startBestLine}
+                        >
+                          <Sparkle weight="fill" />
+                          Show best (
+                          {numberedBestLine[0]?.label ?? m.bestMoveSan})
+                        </button>
+                      )}
+                    {target && (
+                      <button
+                        type="button"
+                        className="coach-btn-retry"
+                        onClick={() => {
+                          select(target.ply);
+                          setRetry(!retry);
+                        }}
+                      >
+                        <ArrowCounterClockwise />
+                        {retry ? "Exit retry" : "Retry " + label(target)}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
-            ) : (
-              m &&
-              negative.includes(m.classification) &&
-              m.bestLineSan &&
-              m.bestLineSan.length > 0 &&
-              !retry && (
-                <button
-                  type="button"
-                  className="sub w-full mt-2"
-                  onClick={() => {
-                    setAutoPlay(false);
-                    setBestLineStep(1);
-                    soundEngine.play("click");
-                  }}
-                >
-                  <Sparkle weight="fill" />
-                  Show best line (
-                  {numberedBestLine
-                    .slice(0, 3)
-                    .map((move) => move.label)
-                    .join(" ")}
-                  )
-                </button>
-              )
-            )}
-            {target && (
-              <button
-                className="sub w-full mt-2"
-                onClick={() => {
-                  select(target.ply);
-                  setRetry(!retry);
-                }}
-              >
-                <ArrowCounterClockwise />
-                {retry ? "Exit retry" : "Retry " + label(target)}
-              </button>
-            )}
+            </div>
             {m &&
               m.color === game.playerColor &&
               counts[m.classification] > 1 && (
@@ -1059,16 +1247,10 @@ function Replay({
                   }}
                 >
                   <b
+                    className="summary-badge"
                     style={{
                       background: quality[c].colorVar,
                       color: quality[c].inkVar,
-                      width: 26,
-                      height: 26,
-                      borderRadius: "50%",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
                     }}
                   >
                     <ClassificationIcon

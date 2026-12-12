@@ -89,22 +89,42 @@ export function useReview(
     player: string;
     review: FullGameReview;
   } | null>(null);
+  const [progress, setProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-    if (pgn === null || saved) return;
+    if (pgn === null || saved) {
+      setProgress(null);
+      return;
+    }
 
     let cancelled = false;
+    setProgress({ done: 0, total: 0 });
 
-    void stockfishAnalyzePgn(pgn, prevMoves.current, player, () => cancelled)
+    void stockfishAnalyzePgn(
+      pgn,
+      prevMoves.current,
+      player,
+      () => cancelled,
+      (done, total) => {
+        if (!cancelled) setProgress({ done, total });
+      },
+    )
       .then((result) => {
         if (cancelled || !result) return;
         prevMoves.current = result.moves;
         setLast({ pgn, player, review: result });
+        setProgress(null);
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) {
+          setFailed(true);
+          setProgress(null);
+        }
       });
 
     return () => {
@@ -113,9 +133,8 @@ export function useReview(
   }, [pgn, player, saved]);
 
   return {
-    review:
-      saved ??
-      (pgn && last?.pgn === pgn && last.player === player ? last.review : null),
+    review: saved ?? (pgn && last?.player === player ? last.review : null),
+    progress,
     failed,
   };
 }

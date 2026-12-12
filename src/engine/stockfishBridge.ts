@@ -717,6 +717,7 @@ export async function stockfishAnalyzePgn(
   previous: AnalyzedMove[] = [],
   player: "w" | "b" = "w",
   isCancelled: () => boolean = () => false,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<FullGameReview | null> {
   const game = new Chess();
   if (pgn) game.loadPgn(pgn);
@@ -756,6 +757,7 @@ export async function stockfishAnalyzePgn(
 
   const moves: AnalyzedMove[] = previous.slice(0, reuseCount);
   const sanHistory = verbose.slice(0, reuseCount).map((m) => m.san);
+  onProgress?.(reuseCount, verbose.length);
 
   for (let i = reuseCount; i < verbose.length; i++) {
     if (isCancelled()) return null;
@@ -767,6 +769,7 @@ export async function stockfishAnalyzePgn(
     if (isCancelled()) return null;
     const afterEval = await evaluatePosition(m.after, depth, movetimeMs);
     if (isCancelled()) return null;
+    onProgress?.(ply, verbose.length);
 
     const afterChess = new Chess(m.after);
     const evalBeforeCp = beforeEval.evalWhiteCp;

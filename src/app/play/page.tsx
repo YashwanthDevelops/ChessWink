@@ -653,7 +653,7 @@ function Game({
                   )}
                 </div>
               )}
-              {coach && review && (
+              {coach && (
                 <div className="desktop-moves">
                   <Timeline review={review} ply={view} select={seek} />
                 </div>

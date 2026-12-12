@@ -69,12 +69,16 @@ export function Timeline({
   ply,
   select,
 }: {
-  review: FullGameReview;
+  review: FullGameReview | null;
   ply: number;
   select: (ply: number) => void;
 }) {
-  const total = Math.max(1, review.moves.length);
-  const points = review.evalSeries.map((v, i) => {
+  const moves = review?.moves ?? [];
+  const rawSeries = review?.evalSeries?.length ? review.evalSeries : [0, 0];
+  const series =
+    rawSeries.length === 1 ? [rawSeries[0], rawSeries[0]] : rawSeries;
+  const total = Math.max(1, series.length - 1);
+  const points = series.map((v, i) => {
     const clamped = Math.max(-10, Math.min(10, v));
     return {
       x: (200 * i) / total,
@@ -89,9 +93,11 @@ export function Timeline({
     )
     .join(" ");
   const whiteAreaPath = `${linePath} L200 72 L0 72 Z`;
-  const safePly = Math.max(0, Math.min(ply, review.moves.length));
-  const activeMove = safePly > 0 ? review.moves[safePly - 1] : undefined;
-  const activePt = points[Math.min(safePly, points.length - 1)] ?? points[0];
+  const safePly = Math.max(0, Math.min(ply, moves.length));
+  const activeMove = safePly > 0 ? moves[safePly - 1] : undefined;
+  const activePt =
+    points[Math.min(moves.length ? safePly : 0, points.length - 1)] ??
+    points[0];
   const reduced = useEffectiveReducedMotion();
 
   return (
@@ -123,15 +129,12 @@ export function Timeline({
             strokeWidth="0.8"
             strokeDasharray="3 2"
           />
-          <motion.path
+          <path
             d={linePath}
             stroke="#7d63ff"
             vectorEffect="non-scaling-stroke"
             strokeWidth="2"
             fill="none"
-            initial={{ pathLength: reduced ? 1 : 0 }}
-            animate={{ pathLength: 1 }}
-            transition={{ duration: 0.4 }}
           />
         </svg>
         <motion.i
@@ -154,11 +157,12 @@ export function Timeline({
           aria-valuetext={activeMove ? label(activeMove) : "Start"}
           type="range"
           min={0}
-          max={review.moves.length}
+          max={moves.length}
           value={safePly}
+          disabled={!moves.length}
           onChange={(e) => select(+e.target.value)}
         />
-        {review.moves.map((m) => {
+        {moves.map((m) => {
           if (
             !["great", "brilliant", "mistake", "blunder", "miss"].includes(
               m.classification,
@@ -710,17 +714,6 @@ function Replay({
   const explanation = m ? quality[m.classification] : null;
   const target = m?.color === game.playerColor && suggestion ? m : error;
   const engineStatus = useEngineStatus();
-  const keyMoments = useMemo(
-    () =>
-      review.moves
-        .filter((mv) =>
-          ["brilliant", "great", "blunder", "miss", "mistake"].includes(
-            mv.classification,
-          ),
-        )
-        .slice(0, 6),
-    [review.moves],
-  );
   const opponentElo = game.botId
     ? BOT_ROSTER.find((b) => b.id === game.botId)?.elo
     : undefined;
@@ -946,32 +939,6 @@ function Replay({
             {whiteDecisions.length + blackDecisions.length === 0 && (
               <p className="review-estimate-note">{estimateNote}</p>
             )}
-            {keyMoments.length > 0 && (
-              <div className="key-moments" aria-label="Key moments">
-                {keyMoments.map((km) => {
-                  const q = quality[km.classification];
-                  return (
-                    <button
-                      key={km.ply}
-                      type="button"
-                      aria-pressed={ply === km.ply}
-                      onClick={() => select(km.ply, true)}
-                    >
-                      <span
-                        className="km-dot"
-                        style={{ background: q.colorVar, color: q.inkVar }}
-                      >
-                        <ClassificationIcon
-                          classification={km.classification}
-                          className="size-[70%]"
-                        />
-                      </span>
-                      {label(km)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
             <div className="coach-card" aria-live="polite">
               <BotAvatar
                 size="md"
@@ -981,43 +948,46 @@ function Replay({
                 mood={coachMood}
               />
               <div className="coach-speech">
-                <div className="coach-speech-head">
-                  {m && explanation && !retry ? (
-                    <>
-                      <span
-                        className="coach-badge-dot"
-                        style={{
-                          background: explanation.colorVar,
-                          color: explanation.inkVar,
-                        }}
-                      >
-                        <ClassificationIcon
-                          classification={m.classification}
-                          className="size-[70%]"
-                        />
-                      </span>
+                <div className="coach-speech-body">
+                  <div className="coach-speech-head">
+                    {m && explanation && !retry ? (
+                      <>
+                        <span
+                          className="coach-badge-dot"
+                          style={{
+                            background: explanation.colorVar,
+                            color: explanation.inkVar,
+                          }}
+                        >
+                          <ClassificationIcon
+                            classification={m.classification}
+                            className="size-[70%]"
+                          />
+                        </span>
+                        <strong>
+                          {label(m)} · {explanation.label}
+                        </strong>
+                      </>
+                    ) : (
                       <strong>
-                        {label(m)} · {explanation.label}
+                        {retry ? "Find the best move" : review.openingName}
                       </strong>
-                    </>
-                  ) : (
-                    <strong>
-                      {retry ? "Find the best move" : review.openingName}
-                    </strong>
-                  )}
+                    )}
+                  </div>
+                  <p>
+                    {retry
+                      ? feedback ||
+                        `Find the stronger move for ${white ? "White" : "Black"}.`
+                      : !m &&
+                          whiteDecisions.length + blackDecisions.length === 0
+                        ? estimateNote
+                        : m && explanation
+                          ? m.coachNote
+                          : "Press Play or scrub the timeline to walk through every move."}
+                  </p>
                 </div>
-                <p>
-                  {retry
-                    ? feedback ||
-                      `Find the stronger move for ${white ? "White" : "Black"}.`
-                    : !m && whiteDecisions.length + blackDecisions.length === 0
-                      ? estimateNote
-                      : m && explanation
-                        ? m.coachNote
-                        : "Press Play or scrub the timeline to walk through every move."}
-                </p>
 
-                {/* Inline Show Best & Retry controls right inside the Coach card (no scrolling!) */}
+                {/* Inline Show Best, Retry & Next-of-type controls right inside the Coach card (zero layout jump) */}
                 {bestLineStep !== null && m?.bestLineSan?.length ? (
                   <div className="coach-inline-actions">
                     <div className="key-moments">
@@ -1039,7 +1009,7 @@ function Replay({
                     </div>
                     <button
                       type="button"
-                      className="quiet"
+                      className="coach-btn-retry"
                       onClick={() => setBestLineStep(null)}
                     >
                       Back to game
@@ -1075,21 +1045,23 @@ function Replay({
                         {retry ? "Exit retry" : "Retry " + label(target)}
                       </button>
                     )}
+                    {m &&
+                      m.color === game.playerColor &&
+                      counts[m.classification] > 1 &&
+                      !retry && (
+                        <button
+                          type="button"
+                          className="coach-btn-retry"
+                          onClick={() => jump(m.classification)}
+                        >
+                          Next {quality[m.classification].label.toLowerCase()}
+                          <ArrowRight />
+                        </button>
+                      )}
                   </div>
                 )}
               </div>
             </div>
-            {m &&
-              m.color === game.playerColor &&
-              counts[m.classification] > 1 && (
-                <button
-                  className="quiet"
-                  onClick={() => jump(m.classification)}
-                >
-                  Next {quality[m.classification].label.toLowerCase()} move{" "}
-                  <ArrowRight />
-                </button>
-              )}
             <div className="review-actions">{children}</div>
           </div>
           <div className="review-stats">

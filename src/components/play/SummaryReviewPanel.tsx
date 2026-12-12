@@ -11,14 +11,20 @@ import {
   Medal,
   ArrowCounterClockwise,
   Play,
+  Pause,
   Info,
 } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import { useReview } from "@/engine/client";
 import { cachedReview } from "@/engine/cache";
-import type { FullGameReview, AnalyzedMove } from "@/engine/reviewEngine";
+import {
+  estimateGameRating,
+  type FullGameReview,
+  type AnalyzedMove,
+} from "@/engine/reviewEngine";
 import { useDesignStore, type SavedGameRecord } from "@/store/useDesignStore";
 import {
+  BOT_ROSTER,
   MOVE_CLASSIFICATIONS as quality,
   type MoveClassification,
 } from "@/lib/tokens";
@@ -38,13 +44,6 @@ function formatEval(pawns: number): string {
   if (Math.abs(pawns) >= 80) return pawns > 0 ? "+M" : "-M";
   if (Math.abs(pawns) < 0.05) return "0.0";
   return (pawns > 0 ? "+" : "") + pawns.toFixed(1);
-}
-
-function estimateGameRating(accuracy: number): number {
-  const clamped = Math.max(25, Math.min(99, accuracy));
-  return (
-    Math.round((300 + Math.pow((clamped - 20) / 80, 1.65) * 2150) / 50) * 50
-  );
 }
 
 export function Timeline({
@@ -239,7 +238,8 @@ function Replay({
     n = moves.length,
     white = game.playerColor === "w";
   const [expanded, expand] = useState(false);
-  const [ply, setPly] = useState(n),
+  const [ply, setPly] = useState(0),
+    [autoPlay, setAutoPlay] = useState(false),
     [flip, setFlip] = useState(false),
     [retry, setRetry] = useState(false),
     [solution, setSolution] = useState<{
@@ -271,13 +271,30 @@ function Replay({
   }, [highlight, game.lesson, game.id, setLesson]);
   const replayTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(replayTimer.current), []);
-  function replay() {
-    if (reduced) {
-      select(ply, true);
+  useEffect(() => {
+    if (!autoPlay) return;
+    if (ply >= n) {
+      setAutoPlay(false);
       return;
     }
-    select(ply - 1);
-    replayTimer.current = window.setTimeout(() => select(ply, true), 240);
+    const id = window.setTimeout(() => {
+      setPly((p) => {
+        const next = Math.min(n, p + 1);
+        if (next >= n) setAutoPlay(false);
+        return next;
+      });
+      setFx((k) => k + 1);
+    }, 900);
+    return () => window.clearTimeout(id);
+  }, [autoPlay, ply, n]);
+  function toggleWalkthrough() {
+    if (autoPlay) {
+      setAutoPlay(false);
+      return;
+    }
+    expand(true);
+    if (ply >= n) setPly(0);
+    setAutoPlay(true);
   }
   const phases = white ? review.whitePhases : review.blackPhases;
   const counts = white ? review.whiteCounts : review.blackCounts;
@@ -384,7 +401,18 @@ function Replay({
     [review.moves],
   );
   const myAccuracy = white ? review.whiteAccuracy : review.blackAccuracy;
-  const estRating = mine.length ? estimateGameRating(myAccuracy) : null;
+  const opponentElo = game.botId
+    ? BOT_ROSTER.find((b) => b.id === game.botId)?.elo
+    : undefined;
+  const estRating = mine.length
+    ? estimateGameRating({
+        accuracy: myAccuracy,
+        counts,
+        moveCount: mine.length,
+        opponentElo,
+        result: game.result,
+      })
+    : null;
   return (
     <div
       className={"match review" + (expanded ? " replaying" : "")}
@@ -488,23 +516,31 @@ function Replay({
               aria-label="Previous move"
               className="icon"
               disabled={!ply}
-              onClick={() => select(ply - 1)}
+              onClick={() => {
+                setAutoPlay(false);
+                select(ply - 1);
+              }}
             >
               <CaretLeft />
             </button>
             <button
               className="icon"
-              aria-label="Replay move"
-              disabled={!ply}
-              onClick={replay}
+              aria-label={
+                autoPlay ? "Pause walkthrough" : "Play walkthrough from start"
+              }
+              disabled={!n}
+              onClick={toggleWalkthrough}
             >
-              <Play weight="fill" />
+              {autoPlay ? <Pause weight="fill" /> : <Play weight="fill" />}
             </button>
             <button
               aria-label="Next move"
               className="icon"
               disabled={ply === n}
-              onClick={() => select(ply + 1, true)}
+              onClick={() => {
+                setAutoPlay(false);
+                select(ply + 1, true);
+              }}
             >
               <CaretRight />
             </button>

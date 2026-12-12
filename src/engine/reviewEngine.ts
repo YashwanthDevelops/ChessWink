@@ -282,6 +282,102 @@ function avgAccuracy(list: AnalyzedMove[]): number {
   return Number(Math.max(18, Math.min(99.5, sum / list.length)).toFixed(1));
 }
 
+function nonPawnMaterial(fen: string): {
+  total: number;
+  queens: number;
+} {
+  const boardPart = fen.split(" ")[0] ?? "";
+  let total = 0;
+  let queens = 0;
+  for (const ch of boardPart) {
+    const lower = ch.toLowerCase();
+    if (lower === "q") {
+      total += 9;
+      queens++;
+    } else if (lower === "r") {
+      total += 5;
+    } else if (lower === "b" || lower === "n") {
+      total += 3;
+    }
+  }
+  return { total, queens };
+}
+
+/**
+ * Chess.com-style Game Phase classification based on actual board material
+ * and opening structure (rather than fixed move numbers).
+ */
+export function classifyMovePhase(
+  m: AnalyzedMove,
+): "opening" | "middlegame" | "endgame" {
+  const { total, queens } = nonPawnMaterial(m.fenBefore);
+  // Endgame: <= 26 non-pawn points total, or queens traded with <= 30 points
+  if (total <= 26 || (queens === 0 && total <= 30)) {
+    return "endgame";
+  }
+  // Opening: early book/development while almost all pieces remain on the board
+  if (
+    m.classification === "book" ||
+    (m.moveNumber <= 10 && total >= 50 && queens === 2)
+  ) {
+    return "opening";
+  }
+  return "middlegame";
+}
+
+/**
+ * Chess.com-inspired Game Rating estimation:
+ * combines CAPS accuracy, explicit blunder/mistake/miss penalties,
+ * game result, and opponent rating anchor so blunder-heavy games never inflate to 2000+.
+ */
+export function estimateGameRating(params: {
+  accuracy: number;
+  counts: Record<MoveClassification, number>;
+  moveCount: number;
+  opponentElo?: number;
+  result: "win" | "loss" | "draw";
+}): number {
+  const { accuracy, counts, moveCount, opponentElo, result } = params;
+  if (moveCount === 0) return 0;
+
+  const clampedAcc = Math.max(15, Math.min(99.5, accuracy));
+  // Realistic accuracy-to-performance base (~400 at 35%, ~1100 at 72%, ~1650 at 86%, ~2250 at 96%)
+  let perf = 250 + Math.pow(Math.max(0, clampedAcc - 15) / 85, 1.85) * 2250;
+
+  // Explicit tactical error penalties (scaled gently by game length)
+  const lenFactor = Math.max(1, moveCount / 16);
+  const errorPenalty =
+    (counts.blunder * 175 +
+      counts.miss * 95 +
+      counts.mistake * 70 +
+      counts.inaccuracy * 20) /
+    Math.sqrt(lenFactor);
+  perf -= errorPenalty;
+
+  // Result adjustment
+  const resultShift = result === "win" ? 90 : result === "loss" ? -110 : 0;
+  perf += resultShift;
+
+  // Anchor to opponent ELO when known (Chess.com anchors Game Rating to opponent strength)
+  if (typeof opponentElo === "number" && opponentElo > 0) {
+    const oppAnchor =
+      opponentElo + (result === "win" ? 220 : result === "draw" ? 0 : -180);
+    perf = perf * 0.58 + oppAnchor * 0.42;
+    // Cap maximum rating against very low-rated opponents when blunders occurred
+    if (counts.blunder > 0) {
+      perf = Math.min(
+        perf,
+        Math.max(opponentElo + 550, 1450) - counts.blunder * 120,
+      );
+    }
+  } else if (counts.blunder > 0) {
+    perf = Math.min(perf, 1850 - counts.blunder * 150);
+  }
+
+  const rounded = Math.round(perf / 50) * 50;
+  return Math.max(100, Math.min(2800, rounded));
+}
+
 export function buildFullReview(
   moves: AnalyzedMove[],
   player: "w" | "b" = "w",
@@ -302,11 +398,15 @@ export function buildFullReview(
   const blackAccuracy = avgAccuracy(blackMoves);
 
   const calcPhases = (sideMoves: AnalyzedMove[]) => {
-    const opening = sideMoves.filter((m) => m.moveNumber <= 8);
-    const middle = sideMoves.filter(
-      (m) => m.moveNumber > 8 && m.moveNumber <= 24,
-    );
-    const end = sideMoves.filter((m) => m.moveNumber > 24);
+    const opening: AnalyzedMove[] = [];
+    const middle: AnalyzedMove[] = [];
+    const end: AnalyzedMove[] = [];
+    for (const m of sideMoves) {
+      const phase = classifyMovePhase(m);
+      if (phase === "opening") opening.push(m);
+      else if (phase === "endgame") end.push(m);
+      else middle.push(m);
+    }
 
     return {
       opening: opening.length ? Math.round(avgAccuracy(opening)) : null,

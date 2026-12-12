@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: chesswink
+    runtime: docker
+    plan: free
+    region: singapore
+    autoDeploy: true
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: CHESSWINK_ROOM_DIR
+        value: /tmp/chesswink

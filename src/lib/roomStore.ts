@@ -321,6 +321,11 @@ function create(params: {
   database()
     .prepare("DELETE FROM rooms WHERE updated<?")
     .run(Date.now() - expiry);
+  database()
+    .prepare(
+      "DELETE FROM rooms WHERE code NOT IN (SELECT code FROM rooms ORDER BY updated DESC LIMIT 2000)",
+    )
+    .run();
   broadcast(room);
   return { room: toPublicSnapshot(room), seatToken: token, color };
 }

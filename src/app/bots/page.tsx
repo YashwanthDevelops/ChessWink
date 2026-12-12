@@ -95,17 +95,19 @@ export default function Bots() {
             ))}
           </div>
           <h3>Time control</h3>
-          <select
-            aria-label="Time control"
-            value={tc}
-            onChange={(e) => setTc(e.target.value)}
-          >
+          <div className="time-grid" role="group" aria-label="Time control">
             {TIME_PRESETS.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label} · {t.category}
-              </option>
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={tc === t.id}
+                onClick={() => setTc(t.id)}
+              >
+                <strong>{t.label}</strong>
+                <small>{t.category}</small>
+              </button>
             ))}
-          </select>
+          </div>
           <button
             className="primary w-full mt-5"
             onClick={() =>

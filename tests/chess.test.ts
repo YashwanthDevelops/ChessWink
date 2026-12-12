@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { analyzePgn } from "../src/engine/reviewEngine";
+import { analyzePgn, estimateGameRating } from "../src/engine/reviewEngine";
 import { findHangingSquares } from "../src/engine/chessEngine";
 import { getBookMoves, pickBookMove } from "../src/engine/openingBook";
 import { TIME_PRESETS } from "../src/lib/tokens";
@@ -208,4 +208,44 @@ test("bot chatter delivers non-repeating personality lines", () => {
   const line2 = pickBotChatter(BOT_ROSTER[0], "botCapture", used);
   assert.ok(line1.length > 0);
   assert.notEqual(line1, line2);
+});
+test("Chess.com-style game rating penalizes blunders and anchors to opponent", () => {
+  const zero = {
+    brilliant: 0,
+    great: 0,
+    best: 5,
+    book: 2,
+    good: 4,
+    inaccuracy: 1,
+    mistake: 2,
+    blunder: 4,
+    miss: 1,
+  };
+  const sloppyVsMilo = estimateGameRating({
+    accuracy: 68,
+    counts: zero,
+    moveCount: 19,
+    opponentElo: 250,
+    result: "win",
+  });
+  assert.ok(sloppyVsMilo <= 750, `Expected <= 750, got ${sloppyVsMilo}`);
+
+  const cleanVsViktor = estimateGameRating({
+    accuracy: 96,
+    counts: {
+      brilliant: 1,
+      great: 1,
+      best: 14,
+      book: 4,
+      good: 3,
+      inaccuracy: 0,
+      mistake: 0,
+      blunder: 0,
+      miss: 0,
+    },
+    moveCount: 23,
+    opponentElo: 2250,
+    result: "win",
+  });
+  assert.ok(cleanVsViktor >= 2100, `Expected >= 2100, got ${cleanVsViktor}`);
 });

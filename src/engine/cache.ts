@@ -1,5 +1,5 @@
 import type { FullGameReview } from "./reviewEngine";
-const version = "cw-sf19-mt-2";
+const version = "cw-sf19-mt-3";
 interface Entry {
   version: string;
   review: FullGameReview;

@@ -1,14 +1,33 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/jetbrains-mono";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { PersistentShell } from "@/components/shell/AppShell";
 import "./globals.css";
 
+export const viewport: Viewport = {
+  themeColor: "#141416",
+  width: "device-width",
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
   title: "ChessWink — Play chess and review your moves",
   description:
     "Play chess against human-like Maia & Stockfish bots or friends, practice rated tactics, and review your moves. No account needed.",
+  openGraph: {
+    title: "ChessWink — Play chess and review your moves",
+    description:
+      "Zero-login friend matches, human-like Maia 3 & Stockfish 19 bots, rated puzzles, and free Game Review.",
+    type: "website",
+    siteName: "ChessWink",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ChessWink — Play chess and review your moves",
+    description:
+      "Zero-login friend matches, human-like Maia 3 & Stockfish 19 bots, rated puzzles, and free Game Review.",
+  },
 };
 
 export default function RootLayout({

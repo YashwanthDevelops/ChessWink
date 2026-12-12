@@ -93,6 +93,8 @@ function visualToSquare(
   return `${FILES[f]}${RANKS[r]}` as Square;
 }
 
+let nextPieceUid = 0;
+
 function extractPieces(chess: Chess): PieceItem[] {
   const out: PieceItem[] = [];
   const board = chess.board();
@@ -207,7 +209,6 @@ function reconcilePieces(
     }
   }
 
-  let extra = 0;
   for (const [sq, code] of targetMap.entries()) {
     if (usedTargets.has(sq)) continue;
     // Try to reuse a departed same-piece ID for smooth single-step scrubbing
@@ -216,7 +217,10 @@ function reconcilePieces(
       usedIds.add(reuse.id);
       kept.push({ id: reuse.id, piece: code, square: sq });
     } else {
-      kept.push({ id: `${code}-${sq}-${extra++}`, piece: code, square: sq });
+      let id = `${code}-${sq}-${++nextPieceUid}`;
+      while (usedIds.has(id)) id = `${code}-${sq}-${++nextPieceUid}`;
+      usedIds.add(id);
+      kept.push({ id, piece: code, square: sq });
     }
   }
 

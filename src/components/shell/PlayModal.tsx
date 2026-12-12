@@ -63,19 +63,21 @@ export function PlayModal({ close }: { close: () => void }) {
       <h3>
         Quick game against {bot.name} · {bot.elo}
       </h3>
-      <div className="quick-options">
+      <div className="setup" style={{ gap: 12, marginTop: 10 }}>
         <ModePicker value={mode} change={setMode} />
-        <select
-          aria-label="Time control"
-          value={tc}
-          onChange={(e) => setTc(e.target.value)}
-        >
+        <div className="time-grid" role="group" aria-label="Time control">
           {TIME_PRESETS.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
-            </option>
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={tc === t.id}
+              onClick={() => setTc(t.id)}
+            >
+              <strong>{t.label}</strong>
+              <small>{t.category}</small>
+            </button>
           ))}
-        </select>
+        </div>
       </div>
       <Link className="primary w-full mt-4" href={playUrl(bot.id, tc, mode)}>
         Start game <ArrowRight />

@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react";
 import { PlayModal } from "./PlayModal";
 import { Settings } from "./Settings";
+import { OnboardingTour } from "./OnboardingTour";
 import { useDesignStore } from "@/store/useDesignStore";
 
 const links = [
@@ -27,37 +28,10 @@ const links = [
 export function Brand() {
   return (
     <Link href="/" prefetch className="brand" aria-label="ChessWink home">
-      <svg
-        viewBox="0 0 40 40"
-        fill="none"
-        className="brand-mark"
-        aria-hidden="true"
-      >
-        <rect x="2" y="2" width="36" height="36" rx="11" fill="#18181e" />
-        <rect
-          x="2.75"
-          y="2.75"
-          width="34.5"
-          height="34.5"
-          rx="10.25"
-          stroke="rgba(255,255,255,0.18)"
-          strokeWidth="1.4"
-        />
-        <circle
-          cx="20"
-          cy="20"
-          r="9.5"
-          stroke="rgba(255,255,255,0.18)"
-          strokeWidth="1.25"
-        />
-        <circle cx="20" cy="10.5" r="2.7" fill="#ffffff" />
-        <circle cx="28.23" cy="15.25" r="2.7" fill="#a78bfa" />
-        <circle cx="28.23" cy="24.75" r="2.7" fill="#ffffff" />
-        <circle cx="20" cy="29.5" r="2.7" fill="#a78bfa" />
-        <circle cx="11.77" cy="24.75" r="2.7" fill="#ffffff" />
-        <circle cx="11.77" cy="15.25" r="2.7" fill="#a78bfa" />
-        <circle cx="20" cy="20" r="3.4" fill="#ffffff" />
-      </svg>
+      <i aria-hidden="true">
+        <b />
+        <b />
+      </i>
       ChessWink
     </Link>
   );
@@ -130,7 +104,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         {nav[4]}
       </nav>
       {panel === "play" && <PlayModal close={() => setPanel("")} />}
-      {panel === "settings" && <Settings close={() => setPanel("")} />}
+      {panel === "settings" && (
+        <Settings
+          close={() => setPanel("")}
+          onReplayTour={() => {
+            setPanel("");
+            s.setHasSeenTour(false);
+          }}
+        />
+      )}
+      {!s.hasSeenTour && !panel && (
+        <OnboardingTour onDone={() => s.setHasSeenTour(true)} />
+      )}
     </div>
   );
 }

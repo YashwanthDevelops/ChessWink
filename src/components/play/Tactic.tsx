@@ -17,14 +17,11 @@ import {
   type TacticalPuzzle,
 } from "@/lib/puzzles";
 import { DYNAMIC_PUZZLE_POOL, pickAdaptivePuzzle } from "@/lib/puzzleEngine";
-import { ENDGAME_DRILLS } from "@/lib/endgameDrills";
-import { stockfishPickBotMove } from "@/engine/stockfishBridge";
-import { BOT_ROSTER } from "@/lib/tokens";
 import { useDesignStore } from "@/store/useDesignStore";
 import { soundEngine } from "@/lib/sound";
 import { dailyIndex } from "@/lib/game";
 
-type PuzzleMode = "rated" | "rush" | "endgame";
+type PuzzleMode = "rated" | "rush";
 
 function formatClock(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -62,66 +59,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
   const [rushLives, setRushLives] = useState(3);
   const [rushSec, setRushSec] = useState(180);
   const [rushOver, setRushOver] = useState(false);
-
-  // Endgame Drill state (live Stockfish sparring)
-  const [drillIdx, setDrillIdx] = useState(0);
-  const [drillFen, setDrillFen] = useState<string>(ENDGAME_DRILLS[0].fen);
-  const [drillLast, setDrillLast] = useState<{
-    from: Square;
-    to: Square;
-  } | null>(null);
-  const [drillThinking, setDrillThinking] = useState(false);
-  const [drillStatus, setDrillStatus] = useState("");
-  const drill = ENDGAME_DRILLS[drillIdx];
-
-  function loadDrill(idx: number) {
-    setDrillIdx(idx);
-    setDrillFen(ENDGAME_DRILLS[idx].fen);
-    setDrillLast(null);
-    setDrillThinking(false);
-    setDrillStatus("");
-    reset((v) => v + 1);
-  }
-
-  async function moveDrill(from: Square, to: Square, promotion?: string) {
-    if (drillThinking) return;
-    const c = new Chess(drillFen);
-    let m = null;
-    try {
-      m = c.move({ from, to, promotion: promotion ?? "q" });
-    } catch {
-      return;
-    }
-    if (!m) return;
-    setDrillFen(c.fen());
-    setDrillLast({ from: m.from, to: m.to });
-    if (c.isCheckmate()) {
-      setDrillStatus("Checkmate! Drill mastered.");
-      s.solve(drill.id);
-      soundEngine.play("victory");
-      return;
-    }
-    if (c.isStalemate() || c.isDraw()) {
-      setDrillStatus("Stalemate / Draw — try again without trapping the king!");
-      soundEngine.play("blunder");
-      return;
-    }
-    soundEngine.play(c.inCheck() ? "check" : m.captured ? "capture" : "move");
-    setDrillThinking(true);
-    try {
-      const reply = await stockfishPickBotMove(c.fen(), BOT_ROSTER[5]);
-      if (reply) {
-        const applied = c.move(reply);
-        if (applied) {
-          setDrillFen(c.fen());
-          setDrillLast({ from: applied.from, to: applied.to });
-          soundEngine.play(applied.captured ? "capture" : "move");
-        }
-      }
-    } finally {
-      setDrillThinking(false);
-    }
-  }
 
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -193,13 +130,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
   function switchMode(nextMode: PuzzleMode) {
     if (nextMode === "rush") {
       startRush();
-      return;
-    }
-    if (nextMode === "endgame") {
-      setMode("endgame");
-      setRushActive(false);
-      setRushOver(false);
-      loadDrill(drillIdx);
       return;
     }
     setMode("rated");
@@ -300,146 +230,100 @@ export function Tactic({ home = false }: { home?: boolean }) {
   return (
     <div className="tactic-stage">
       <div className="board-frame">
-        {mode === "endgame" && !home ? (
-          <TempoBoard
-            key={`drill-${attempt}`}
-            fen={drillFen}
-            orientation="w"
-            allowedColor="w"
-            showLegalDots={s.showLegalDots}
-            interactive={!drillThinking && !drillStatus}
-            onMove={(f, t, promo) => void moveDrill(f, t, promo)}
-            lastMove={drillLast}
-          />
-        ) : (
-          <TempoBoard
-            key={attempt}
-            fen={fen}
-            orientation={sideToMove}
-            allowedColor={sideToMove}
-            showLegalDots={s.showLegalDots}
-            interactive={
-              !done && step % 2 === 0 && !(mode === "rush" && rushOver)
-            }
-            onMove={move}
-            lastMove={last}
-            arrows={hint && !done ? [{ ...puzzle.solution[step] }] : []}
-            moveBadge={
-              done && last
-                ? { square: last.to, classification: "best", fxKey: attempt }
-                : null
-            }
-          />
-        )}
+        <TempoBoard
+          key={attempt}
+          fen={fen}
+          orientation={sideToMove}
+          allowedColor={sideToMove}
+          showLegalDots={s.showLegalDots}
+          interactive={
+            !done && step % 2 === 0 && !(mode === "rush" && rushOver)
+          }
+          onMove={move}
+          lastMove={last}
+          arrows={hint && !done ? [{ ...puzzle.solution[step] }] : []}
+          moveBadge={
+            done && last
+              ? { square: last.to, classification: "best", fxKey: attempt }
+              : null
+          }
+        />
       </div>
       <aside className="lesson">
-        {mode === "endgame" && !home ? (
-          <section className="lesson-main">
-            <div className="eyebrow">
-              <i />
-              Endgame Drill
-              <span>{drill.difficulty}</span>
+        <section className="lesson-main">
+          <div className="eyebrow">
+            <i
+              style={{
+                background: sideToMove === "w" ? "#fafafa" : "#252630",
+                border: sideToMove === "b" ? "2px solid #9a9cae" : undefined,
+              }}
+            />
+            {done ? "Solved" : `${puzzle.theme} · ${activeTurnLabel}`}
+            <span>{puzzle.rating}</span>
+          </div>
+          <h2>{done ? "Nicely played!" : puzzle.title}</h2>
+          <p aria-live="polite">
+            {done
+              ? puzzle.solvedNote
+              : message ||
+                (hint
+                  ? puzzle.hintText
+                  : step
+                    ? "Find the finish."
+                    : puzzle.prompt.split(" · ").at(-1))}
+          </p>
+          {ratingDelta !== null && !home && mode === "rated" && (
+            <div
+              className={
+                ratingDelta >= 0 ? "rating-delta pos" : "rating-delta neg"
+              }
+            >
+              Puzzle rating {s.puzzleRating} ({ratingDelta >= 0 ? "+" : ""}
+              {ratingDelta})
             </div>
-            <h2>{drill.title}</h2>
-            <p aria-live="polite">
-              {drillStatus ||
-                (drillThinking ? "Stockfish is defending…" : drill.goal)}
-            </p>
-            <p className="muted" style={{ marginTop: -8 }}>
-              Tip: {drill.tip}
-            </p>
-            <div className="puzzle-actions">
-              <button className="sub" onClick={() => loadDrill(drillIdx)}>
-                <ArrowCounterClockwise />
-                Reset
+          )}
+          <div className="puzzle-actions">
+            {mode === "rush" && rushOver ? (
+              <button className="primary w-full" onClick={startRush}>
+                <Lightning weight="fill" />
+                Play Rush again (Score: {rushScore})
               </button>
-              <button
-                className="primary"
-                onClick={() =>
-                  loadDrill((drillIdx + 1) % ENDGAME_DRILLS.length)
-                }
-              >
-                Next drill
-                <ArrowRight />
-              </button>
-            </div>
-          </section>
-        ) : (
-          <section className="lesson-main">
-            <div className="eyebrow">
-              <i
-                style={{
-                  background: sideToMove === "w" ? "#fafafa" : "#252630",
-                  border: sideToMove === "b" ? "2px solid #9a9cae" : undefined,
-                }}
-              />
-              {done ? "Solved" : `${puzzle.theme} · ${activeTurnLabel}`}
-              <span>{puzzle.rating}</span>
-            </div>
-            <h2>{done ? "Nicely played!" : puzzle.title}</h2>
-            <p aria-live="polite">
-              {done
-                ? puzzle.solvedNote
-                : message ||
-                  (hint
-                    ? puzzle.hintText
-                    : step
-                      ? "Find the finish."
-                      : puzzle.prompt.split(" · ").at(-1))}
-            </p>
-            {ratingDelta !== null && !home && mode === "rated" && (
-              <div
-                className={
-                  ratingDelta >= 0 ? "rating-delta pos" : "rating-delta neg"
-                }
-              >
-                Puzzle rating {s.puzzleRating} ({ratingDelta >= 0 ? "+" : ""}
-                {ratingDelta})
-              </div>
-            )}
-            <div className="puzzle-actions">
-              {mode === "rush" && rushOver ? (
-                <button className="primary w-full" onClick={startRush}>
-                  <Lightning weight="fill" />
-                  Play Rush again (Score: {rushScore})
+            ) : done ? (
+              <>
+                <button className="sub" onClick={() => loadPuzzle(puzzle)}>
+                  <ArrowCounterClockwise />
+                  Retry
                 </button>
-              ) : done ? (
-                <>
-                  <button className="sub" onClick={() => loadPuzzle(puzzle)}>
-                    <ArrowCounterClockwise />
-                    Retry
-                  </button>
-                  <button className="primary" onClick={() => loadNext()}>
-                    Next puzzle
-                    <ArrowRight />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    className="sub"
-                    disabled={!!(step % 2) || mode === "rush"}
-                    aria-pressed={hint}
-                    onClick={() => setHint(!hint)}
-                  >
-                    <Lightbulb weight={hint ? "fill" : "regular"} />
-                    {hint ? "Hide hint" : "Hint"}
-                  </button>
-                  <button
-                    className="quiet"
-                    onClick={() => {
-                      setStreak(0);
-                      loadNext();
-                    }}
-                  >
-                    Skip
-                    <ArrowRight />
-                  </button>
-                </>
-              )}
-            </div>
-          </section>
-        )}
+                <button className="primary" onClick={() => loadNext()}>
+                  Next puzzle
+                  <ArrowRight />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="sub"
+                  disabled={!!(step % 2) || mode === "rush"}
+                  aria-pressed={hint}
+                  onClick={() => setHint(!hint)}
+                >
+                  <Lightbulb weight={hint ? "fill" : "regular"} />
+                  {hint ? "Hide hint" : "Hint"}
+                </button>
+                <button
+                  className="quiet"
+                  onClick={() => {
+                    setStreak(0);
+                    loadNext();
+                  }}
+                >
+                  Skip
+                  <ArrowRight />
+                </button>
+              </>
+            )}
+          </div>
+        </section>
         {home ? (
           <Progress />
         ) : (
@@ -458,31 +342,11 @@ export function Tactic({ home = false }: { home?: boolean }) {
                 onClick={() => switchMode("rush")}
               >
                 <Lightning weight="fill" />
-                Rush
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "endgame"}
-                onClick={() => switchMode("endgame")}
-              >
-                Endgame
+                Puzzle Rush
               </button>
             </div>
 
-            {mode === "endgame" ? (
-              <div className="filters" role="group" aria-label="Endgame drills">
-                {ENDGAME_DRILLS.map((d, i) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    aria-pressed={drillIdx === i}
-                    onClick={() => loadDrill(i)}
-                  >
-                    {d.title}
-                  </button>
-                ))}
-              </div>
-            ) : mode === "rush" ? (
+            {mode === "rush" ? (
               <div className="rush-hud">
                 <div>
                   <small>Score</small>

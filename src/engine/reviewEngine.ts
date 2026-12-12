@@ -19,6 +19,7 @@ export interface AnalyzedMove {
   bestMoveFrom: Square | null;
   bestMoveTo: Square | null;
   bestMoveSan: string | null;
+  bestLineSan?: string[];
   coachNote: string;
 }
 

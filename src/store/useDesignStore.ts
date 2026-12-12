@@ -59,6 +59,8 @@ interface State extends Preferences {
   day: number;
   puzzleRating: number;
   puzzleRushBest: number;
+  completedEndgames: string[];
+  hasSeenTour: boolean;
   botCrowns: Record<string, "gold" | "silver">;
   configure: (p: Partial<Preferences>) => void;
   setDisplayName: (s: string) => void;
@@ -67,6 +69,8 @@ interface State extends Preferences {
   solve: (id: string) => void;
   recordPuzzleResult: (puzzleRating: number, solved: boolean) => number;
   recordRushScore: (score: number) => void;
+  completeEndgame: (id: string) => void;
+  setHasSeenTour: (seen: boolean) => void;
   setLesson: (id: string, lesson: string) => void;
   saveCompletedGame: (g: SavedGameRecord) => void;
 }
@@ -93,6 +97,8 @@ export const useDesignStore = create<State>()(
       ...stats({}),
       puzzleRating: 900,
       puzzleRushBest: 0,
+      completedEndgames: [],
+      hasSeenTour: false,
       botCrowns: {},
       configure: (p) =>
         set((s) => {
@@ -123,6 +129,11 @@ export const useDesignStore = create<State>()(
         set((s) => ({
           puzzleRushBest: Math.max(s.puzzleRushBest || 0, score),
         })),
+      completeEndgame: (id) =>
+        set((s) => ({
+          completedEndgames: [...new Set([...(s.completedEndgames ?? []), id])],
+        })),
+      setHasSeenTour: (seen) => set({ hasSeenTour: seen }),
       setLesson: (id, lesson) =>
         set((s) => ({
           savedGames: s.savedGames.map((g) =>

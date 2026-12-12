@@ -15,6 +15,7 @@ import {
   Info,
   Copy,
   Check,
+  Sparkle,
 } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import { useReview } from "@/engine/client";
@@ -252,9 +253,10 @@ function Replay({
     } | null>(null),
     [feedback, setFeedback] = useState(""),
     [details, setDetails] = useState(""),
-    [copied, setCopied] = useState<"" | "pgn" | "fen">(""),
     [spot, setSpot] = useState(false),
-    [fx, setFx] = useState(0);
+    [fx, setFx] = useState(0),
+    [bestLineStep, setBestLineStep] = useState<number | null>(null),
+    [copied, setCopied] = useState<"" | "pgn" | "fen">("");
   const m = moves[ply - 1],
     mine = moves.filter((x) => x.color === game.playerColor);
   const error = mine.find(
@@ -305,9 +307,28 @@ function Replay({
   useEffect(() => {
     if (retry || expanded) window.scrollTo(0, 0);
   }, [expanded, retry]);
-  const fen = retry
-    ? (solution?.after ?? m?.fenBefore ?? new Chess().fen())
-    : (m?.fenAfter ?? new Chess().fen());
+  const bestLinePreview = useMemo(() => {
+    if (bestLineStep === null || !m?.bestLineSan?.length) return null;
+    const c = new Chess(m.fenBefore);
+    let lastPv: { from: Square; to: Square; san: string } | null = null;
+    const limit = Math.min(bestLineStep, m.bestLineSan.length);
+    for (let i = 0; i < limit; i++) {
+      try {
+        const applied = c.move(m.bestLineSan[i]);
+        if (!applied) break;
+        lastPv = { from: applied.from, to: applied.to, san: applied.san };
+      } catch {
+        break;
+      }
+    }
+    return { fen: c.fen(), lastMove: lastPv };
+  }, [bestLineStep, m]);
+
+  const fen = bestLinePreview
+    ? bestLinePreview.fen
+    : retry
+      ? (solution?.after ?? m?.fenBefore ?? new Chess().fen())
+      : (m?.fenAfter ?? new Chess().fen());
   const result =
     game.result === "win"
       ? "You won"
@@ -331,6 +352,7 @@ function Replay({
     expand(true);
     clearTimeout(replayTimer.current);
     setRetry(false);
+    setBestLineStep(null);
     setSolution(null);
     setFeedback("");
     setPly(next);
@@ -620,6 +642,53 @@ function Replay({
                 review.openingName
               )}
             </div>
+            {bestLineStep !== null && m?.bestLineSan?.length ? (
+              <div className="best-line-bar">
+                <div className="key-moments">
+                  {m.bestLineSan.map((san, idx) => (
+                    <button
+                      key={`${san}-${idx}`}
+                      type="button"
+                      aria-pressed={bestLineStep === idx + 1}
+                      onClick={() => {
+                        setBestLineStep(idx + 1);
+                        soundEngine.play(
+                          san.includes("x") ? "capture" : "move",
+                        );
+                      }}
+                    >
+                      {idx + 1}. {san}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => setBestLineStep(null)}
+                >
+                  Back to game
+                </button>
+              </div>
+            ) : (
+              m &&
+              negative.includes(m.classification) &&
+              m.bestLineSan &&
+              m.bestLineSan.length > 0 &&
+              !retry && (
+                <button
+                  type="button"
+                  className="sub w-full mt-2"
+                  onClick={() => {
+                    setAutoPlay(false);
+                    setBestLineStep(1);
+                    soundEngine.play("click");
+                  }}
+                >
+                  <Sparkle weight="fill" />
+                  Show best line ({m.bestLineSan.slice(0, 3).join(" ")})
+                </button>
+              )
+            )}
             {target && (
               <button
                 className="sub w-full mt-2"
@@ -644,40 +713,6 @@ function Replay({
                 </button>
               )}
             <div className="review-actions">{children}</div>
-            <div className="flex gap-2 mt-2">
-              <button
-                type="button"
-                className="quiet flex-1"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(game.pgn);
-                    setCopied("pgn");
-                    setTimeout(() => setCopied(""), 1600);
-                  } catch {
-                    // clipboard unavailable
-                  }
-                }}
-              >
-                {copied === "pgn" ? <Check /> : <Copy />}
-                {copied === "pgn" ? "PGN copied" : "Copy PGN"}
-              </button>
-              <button
-                type="button"
-                className="quiet flex-1"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(fen);
-                    setCopied("fen");
-                    setTimeout(() => setCopied(""), 1600);
-                  } catch {
-                    // clipboard unavailable
-                  }
-                }}
-              >
-                {copied === "fen" ? <Check /> : <Copy />}
-                {copied === "fen" ? "FEN copied" : "Copy FEN"}
-              </button>
-            </div>
           </div>
           <div className="review-stats">
             <h3>Your moves</h3>
@@ -728,6 +763,40 @@ function Replay({
             <p className="muted">
               {engineStatus.stockfishLabel} · {review.openingName}
             </p>
+            <div className="flex gap-2 mt-3">
+              <button
+                type="button"
+                className="sub flex-1"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(game.pgn || "");
+                    setCopied("pgn");
+                    setTimeout(() => setCopied(""), 1600);
+                  } catch {
+                    // ignore clipboard error
+                  }
+                }}
+              >
+                {copied === "pgn" ? <Check /> : <Copy />}
+                {copied === "pgn" ? "PGN copied" : "Copy PGN"}
+              </button>
+              <button
+                type="button"
+                className="sub flex-1"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(fen);
+                    setCopied("fen");
+                    setTimeout(() => setCopied(""), 1600);
+                  } catch {
+                    // ignore clipboard error
+                  }
+                }}
+              >
+                {copied === "fen" ? <Check /> : <Copy />}
+                {copied === "fen" ? "FEN copied" : "Copy FEN"}
+              </button>
+            </div>
             {mine.length > 0 && (
               <div className="medals">
                 {review.medals.map((medal) => (

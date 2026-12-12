@@ -32,7 +32,6 @@ export default function Home() {
         {active && (
           <div className="mobile-resume">
             <BotAvatar
-              botId={bot.id}
               size="sm"
               bg={bot.avatarBg}
               eyeColor={bot.avatarEye}
@@ -78,7 +77,6 @@ export default function Home() {
           <aside className="lesson">
             <section className="lesson-main resume-details">
               <BotAvatar
-                botId={bot.id}
                 size="lg"
                 bg={bot.avatarBg}
                 eyeColor={bot.avatarEye}
@@ -118,7 +116,6 @@ export default function Home() {
         ) : (
           <Link href={active ? "/puzzles" : playUrl(bot.id, "untimed")}>
             <BotAvatar
-              botId={bot.id}
               bg={bot.avatarBg}
               eyeColor={bot.avatarEye}
               eyeStyle={bot.eyeStyle}

@@ -15,6 +15,7 @@ export interface UciLine {
   multipv: number;
   depth: number;
   uci: string;
+  pvUci: string[];
   scoreSideCp: number;
   mateIn: number | null;
   bound: "exact" | "lower" | "upper";
@@ -33,6 +34,7 @@ interface PositionEval {
     to: Square;
     promotion?: "q" | "r" | "b" | "n";
     san: string;
+    pvSan: string[];
     scoreSideCp: number;
     mateIn: number | null;
   } | null;
@@ -332,9 +334,13 @@ class StockfishEngine {
             const depthMatch = /\bdepth (\d+)/.exec(line);
             const pvIdxMatch = /\bmultipv (\d+)/.exec(line);
             const scoreMatch = /\bscore (cp|mate) (-?\d+)/.exec(line);
-            const pvMatch = /\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/.exec(line);
-            if (!depthMatch || !scoreMatch || !pvMatch) return;
+            const pvFullMatch =
+              /\bpv ([a-h][1-8][a-h][1-8][qrbn]?(?:\s+[a-h][1-8][a-h][1-8][qrbn]?)*)/.exec(
+                line,
+              );
+            if (!depthMatch || !scoreMatch || !pvFullMatch) return;
 
+            const pvUci = pvFullMatch[1].trim().split(/\s+/).slice(0, 5);
             const depth = Number.parseInt(depthMatch[1], 10);
             const multipv = pvIdxMatch ? Number.parseInt(pvIdxMatch[1], 10) : 1;
             const kind = scoreMatch[1];
@@ -359,7 +365,8 @@ class StockfishEngine {
             byPv.set(multipv, {
               multipv,
               depth,
-              uci: pvMatch[1],
+              uci: pvUci[0],
+              pvUci,
               scoreSideCp: kind === "mate" ? mateToCp(val) : val,
               mateIn: kind === "mate" ? val : null,
               bound,
@@ -642,6 +649,22 @@ async function evaluatePosition(
   const bestParsed = bestUci ? parseUciMove(chess, bestUci) : null;
   const secondParsed = line2 ? parseUciMove(chess, line2.uci) : null;
 
+  // Convert multi-move UCI PV into SAN sequence (up to 4 plies) for "Show best line"
+  const pvSan: string[] = [];
+  if (line1?.pvUci?.length) {
+    const pvChess = new Chess(fen);
+    for (const uci of line1.pvUci.slice(0, 4)) {
+      const parsed = parseUciMove(pvChess, uci);
+      if (!parsed) break;
+      pvChess.move({
+        from: parsed.from,
+        to: parsed.to,
+        promotion: parsed.promotion,
+      });
+      pvSan.push(parsed.san);
+    }
+  }
+
   const evalWhiteCp = (line1?.scoreSideCp ?? 0) * sideSign;
   const result: PositionEval = {
     evalWhiteCp,
@@ -652,6 +675,7 @@ async function evaluatePosition(
           to: bestParsed.to,
           promotion: bestParsed.promotion,
           san: bestParsed.san,
+          pvSan: pvSan.length ? pvSan : [bestParsed.san],
           scoreSideCp: line1?.scoreSideCp ?? 0,
           mateIn: line1?.mateIn ?? null,
         }
@@ -866,6 +890,7 @@ export async function stockfishAnalyzePgn(
       bestMoveFrom: best?.from ?? null,
       bestMoveTo: best?.to ?? null,
       bestMoveSan: best?.san ?? null,
+      bestLineSan: best?.pvSan,
       coachNote,
     });
   }

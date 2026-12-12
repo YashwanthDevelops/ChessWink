@@ -10,6 +10,12 @@ export interface RoomPlayer {
   connected: boolean;
 }
 
+export interface RoomEmote {
+  from: "w" | "b";
+  text: string;
+  at: number;
+}
+
 export interface MultiplayerRoom {
   code: string;
   matchId: string;
@@ -33,7 +39,7 @@ export interface MultiplayerRoom {
   winner: "w" | "b" | "draw" | null;
   termination: string | null;
   rematchVotes: ("w" | "b")[];
-  lastEmote?: { from: "w" | "b"; text: string; at: number } | null;
+  lastEmote?: RoomEmote | null;
 }
 
 export interface PublicRoomSnapshot {
@@ -54,11 +60,13 @@ export interface PublicRoomSnapshot {
   lastMove: MultiplayerRoom["lastMove"];
   whiteName: string | null;
   blackName: string | null;
+  whiteConnected: boolean;
+  blackConnected: boolean;
   drawOfferFrom: "w" | "b" | null;
   winner: "w" | "b" | "draw" | null;
   termination: string | null;
   rematchVotes: ("w" | "b")[];
-  lastEmote: { from: "w" | "b"; text: string; at: number } | null;
+  lastEmote: RoomEmote | null;
 }
 
 type Listener = (snapshot: PublicRoomSnapshot) => void;
@@ -192,6 +200,8 @@ export function toPublicSnapshot(room: MultiplayerRoom): PublicRoomSnapshot {
     lastMove: room.lastMove,
     whiteName: room.white?.name ?? null,
     blackName: room.black?.name ?? null,
+    whiteConnected: Boolean(room.white?.connected),
+    blackConnected: Boolean(room.black?.connected),
     drawOfferFrom: room.drawOfferFrom,
     winner: room.winner,
     termination: room.termination,
@@ -222,7 +232,9 @@ export function subscribeRoom(raw: string, fn: Listener) {
       snap.status,
       snap.drawOfferFrom,
       snap.rematchVotes,
-      snap.lastEmote?.at,
+      snap.lastEmote?.at ?? 0,
+      snap.whiteConnected,
+      snap.blackConnected,
       snap.turnStartedAt === null
         ? [snap.whiteMs, snap.blackMs]
         : snap.turnStartedAt +
@@ -320,6 +332,7 @@ function create(params: {
     winner: null,
     termination: null,
     rematchVotes: [],
+    lastEmote: null,
   };
 
   database()
@@ -502,6 +515,14 @@ function move(params: {
   return { ok: true, room: toPublicSnapshot(room) };
 }
 
+const ALLOWED_EMOTES = new Set([
+  "Good luck!",
+  "Nice move!",
+  "GG",
+  "Rematch?",
+  "Oops!",
+]);
+
 function action(params: {
   code: string;
   seatToken: string;
@@ -513,7 +534,7 @@ function action(params: {
     | "addTime"
     | "rematch"
     | "emote";
-  text?: string;
+  emote?: string;
 }): { ok: true; room: PublicRoomSnapshot } | { ok: false; error: string } {
   const room = load(params.code);
   if (!room) return { ok: false, error: "Room not found" };
@@ -561,15 +582,6 @@ function action(params: {
         else room.whiteMs += 15_000;
       }
       break;
-    case "emote": {
-      const safe = String(params.text ?? "")
-        .trim()
-        .slice(0, 24);
-      if (safe) {
-        room.lastEmote = { from: seat, text: safe, at: now };
-      }
-      break;
-    }
     case "rematch":
       if (room.status === "finished") {
         if (!room.rematchVotes.includes(seat)) {
@@ -594,7 +606,13 @@ function action(params: {
           room.termination = null;
           room.drawOfferFrom = null;
           room.rematchVotes = [];
+          room.lastEmote = null;
         }
+      }
+      break;
+    case "emote":
+      if (params.emote && ALLOWED_EMOTES.has(params.emote)) {
+        room.lastEmote = { from: seat, text: params.emote, at: now };
       }
       break;
   }

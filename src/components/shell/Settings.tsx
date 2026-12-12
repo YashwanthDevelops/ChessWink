@@ -23,7 +23,13 @@ const preview = [
   "4k3/8/2n1bp2/3N4/3p4/4BP2/8/4K3 b - - 1 1",
   "4k3/8/2n1bp2/3N4/8/4pP2/8/4K3 w - - 0 2",
 ];
-export function Settings({ close }: { close: () => void }) {
+export function Settings({
+  close,
+  onReplayTour,
+}: {
+  close: () => void;
+  onReplayTour?: () => void;
+}) {
   const s = useDesignStore(),
     [step, setStep] = useState(0),
     [name, setName] = useState(s.displayName);
@@ -165,10 +171,17 @@ export function Settings({ close }: { close: () => void }) {
           Save
         </button>
       </form>
-      <button className="quiet" onClick={() => s.configure(defaults)}>
-        <ArrowClockwise />
-        Reset board preferences
-      </button>
+      <div className="flex flex-wrap gap-2 justify-between">
+        <button className="quiet" onClick={() => s.configure(defaults)}>
+          <ArrowClockwise />
+          Reset board preferences
+        </button>
+        {onReplayTour && (
+          <button className="quiet" onClick={onReplayTour}>
+            Quick tour
+          </button>
+        )}
+      </div>
     </Sheet>
   );
 }

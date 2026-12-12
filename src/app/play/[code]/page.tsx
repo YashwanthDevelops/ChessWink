@@ -56,6 +56,7 @@ export default function FriendRoom() {
     null,
   );
   const [retry, again] = useState(0);
+  const [connected, setConnected] = useState(true);
   const endpoint = "/api/rooms/" + code;
   const room = seat?.room,
     role = seat?.role;
@@ -95,10 +96,16 @@ export default function FriendRoom() {
         notify("");
         stream = new EventSource(endpoint + "/stream");
         stream.onerror = () => {
-          if (active) notify("Reconnecting…");
+          if (active) {
+            setConnected(false);
+            notify("Reconnecting…");
+          }
         };
         stream.onopen = () => {
-          if (active) notify("");
+          if (active) {
+            setConnected(true);
+            notify("");
+          }
         };
         stream.onmessage = (e) => {
           if (!active) return;
@@ -391,6 +398,12 @@ export default function FriendRoom() {
                       ? "Your move"
                       : "Friend’s move"}
             </strong>
+            <span
+              className="engine-pill"
+              title={connected ? "Live connection active" : "Reconnecting"}
+            >
+              {connected ? "Live" : "Reconnecting…"}
+            </span>
             <button
               className="icon"
               onClick={() => setFlip(!flip)}
@@ -399,6 +412,19 @@ export default function FriendRoom() {
               <ArrowsClockwise />
             </button>
           </div>
+          {room.lastEmote && Date.now() - room.lastEmote.at < 15_000 && (
+            <div className="bot-bubble" aria-live="polite">
+              <p>
+                <strong>
+                  {room.lastEmote.from === "w"
+                    ? room.whiteName || "White"
+                    : room.blackName || "Black"}
+                  :
+                </strong>{" "}
+                {room.lastEmote.text}
+              </p>
+            </div>
+          )}
           {room.status === "waiting" && (
             <button
               className="primary"
@@ -441,37 +467,18 @@ export default function FriendRoom() {
               .join(" ")
               .replace(/\*$/, "")}
           </div>
-          {room.lastEmote && (
-            <div className="bot-bubble" aria-live="polite">
-              <p>
-                <strong>
-                  {room.lastEmote.from === role
-                    ? "You"
-                    : (room.lastEmote.from === "w"
-                        ? room.whiteName
-                        : room.blackName) || "Friend"}
-                  :
-                </strong>{" "}
-                {room.lastEmote.text}
-              </p>
-            </div>
-          )}
           {player && playing && (
             <>
-              <div
-                className="filters"
-                role="group"
-                aria-label="Quick reactions"
-              >
-                {["Good luck!", "Nice move!", "Oops!", "GG"].map((txt) => (
+              <div className="key-moments" aria-label="Quick emotes">
+                {["Good luck!", "Nice move!", "Oops!", "GG"].map((em) => (
                   <button
-                    key={txt}
+                    key={em}
                     type="button"
                     onClick={() =>
-                      void send({ type: "action", action: "emote", text: txt })
+                      void send({ type: "action", action: "emote", emote: em })
                     }
                   >
-                    {txt}
+                    {em}
                   </button>
                 ))}
               </div>

@@ -15,6 +15,7 @@ import {
   pickAdaptivePuzzle,
 } from "../src/lib/puzzleEngine";
 import { pickBotChatter } from "../src/lib/botChatter";
+import { ENDGAME_DRILLS } from "../src/lib/endgames";
 import { BOT_ROSTER } from "../src/lib/tokens";
 import {
   applyRoomMove,
@@ -248,4 +249,26 @@ test("Chess.com-style game rating penalizes blunders and anchors to opponent", (
     result: "win",
   });
   assert.ok(cleanVsViktor >= 2100, `Expected >= 2100, got ${cleanVsViktor}`);
+});
+test("all endgame drills have valid playable White positions", () => {
+  assert.ok(ENDGAME_DRILLS.length >= 6);
+  for (const drill of ENDGAME_DRILLS) {
+    const c = new Chess(drill.fen);
+    assert.equal(c.turn(), "w");
+    assert.ok(c.moves().length > 0, `No legal moves for ${drill.title}`);
+  }
+});
+test("friend room quick emotes broadcast whitelisted messages only", () => {
+  const host = newRoom();
+  const code = host.room.code;
+  joinRoom(code, "B");
+  const ok = applyRoomAction({
+    code,
+    seatToken: host.seatToken,
+    action: "emote",
+    emote: "GG",
+  });
+  assert.ok(ok.ok);
+  assert.equal(ok.room.lastEmote?.text, "GG");
+  assert.equal(ok.room.lastEmote?.from, "w");
 });

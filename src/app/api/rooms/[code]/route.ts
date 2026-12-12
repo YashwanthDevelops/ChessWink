@@ -62,7 +62,7 @@ export async function POST(
         code,
         seatToken: String(body.seatToken ?? ""),
         action: body.action,
-        text: typeof body.text === "string" ? body.text : undefined,
+        emote: typeof body.emote === "string" ? body.emote : undefined,
       });
       if (!res.ok) {
         return NextResponse.json({ error: res.error }, { status: 400 });

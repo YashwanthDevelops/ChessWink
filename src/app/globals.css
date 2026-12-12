@@ -1,0 +1,380 @@
+@import "tailwindcss";
+
+/* ============================================================================
+ * TEMPO — EXACT TAKE TAKE TAKE UI + SWITCHABLE BOARD THEMES
+ * Desktop-friendly & mobile-friendly · Pixel-sampled from Take Take Take
+ * ============================================================================ */
+
+:root,
+[data-ui-theme="dark"] {
+  /* Take Take Take App Chrome (Home / Play / Bots / Friends / Summary / Games) */
+  --bg-canvas: #111111;
+  --bg-surface-1: #222222;
+  --bg-surface-2: #2B2B2E;
+  --bg-surface-3: #38383C;
+  --bg-elevated: #262629;
+
+  /* Hairline Strokes & Subtle Elevation */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --sheen-top: rgba(255, 255, 255, 0.06);
+  --shadow-card: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  --shadow-board: 0 22px 56px -14px rgba(0, 0, 0, 0.72);
+  --shadow-dock: 0 12px 32px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+  /* Ink Hierarchy */
+  --text-primary: #F7F7FA;
+  --text-secondary: #A6A6B2;
+  --text-muted: #767682;
+  --text-on-accent: #FFFFFF;
+  --text-on-danger: #FFFFFF;
+
+  /* Take Take Take Brand Accents */
+  --accent-primary: #6741FF;
+  --accent-primary-vivid: #5F04FF;
+  --accent-primary-hover: #7655FF;
+  --accent-primary-lip: #4824CC;
+  --accent-primary-soft: rgba(103, 65, 255, 0.18);
+  --accent-primary-ring: rgba(103, 65, 255, 0.42);
+  --accent-focus: #9E8BFF;
+  --accent-streak: #17D674;
+  --accent-streak-soft: rgba(23, 214, 116, 0.15);
+
+  /* Secondary Tactile Buttons */
+  --btn-secondary-bg: #2D2D31;
+  --btn-secondary-hover: #38383D;
+  --btn-secondary-lip: #1B1B1E;
+
+  /* Eval Bar */
+  --eval-white: #F5F5FA;
+  --eval-black: #242138;
+  --eval-white-ink: #161426;
+  --eval-black-ink: #F5F5FA;
+
+  /* Clocks */
+  --clock-idle-bg: rgba(255, 255, 255, 0.08);
+  --clock-idle-ink: #C5C5D2;
+  --clock-active-bg: #F5F5FA;
+  --clock-active-ink: #141221;
+  --clock-danger-bg: #D94424;
+  --clock-danger-ink: #FFFFFF;
+  --clock-increment-ink: #17D674;
+
+  /* Semantic Status */
+  --status-success: #17D674;
+  --status-warning: #F5C04C;
+  --status-danger: #D94424;
+  --status-danger-lip: #A22F16;
+  --status-info: #6741FF;
+
+  /* Move Classification Tokens — Sampled from Take Take Take Summary + Chess.com Clarity */
+  --move-brilliant: #00A9A9;
+  --move-brilliant-ink: #FFFFFF;
+  --move-great: #6741FF;
+  --move-great-ink: #FFFFFF;
+  --move-best: #17D674;
+  --move-best-ink: #0D1F15;
+  --move-book: #C59F6D;
+  --move-book-ink: #1E160D;
+  --move-good: #C5C8FF;
+  --move-good-ink: #1C1A2E;
+  --move-inaccuracy: #F4A261;
+  --move-inaccuracy-ink: #22140A;
+  --move-mistake: #F27652;
+  --move-mistake-ink: #1F0F0A;
+  --move-blunder: #D94424;
+  --move-blunder-ink: #FFFFFF;
+  --move-miss: #E85A71;
+  --move-miss-ink: #FFFFFF;
+
+  /* Bold Take Take Take Piece Tokens */
+  --piece-white-fill: #FFFFFF;
+  --piece-white-stroke: #22222A;
+  --piece-white-shade: #E4E4EE;
+  --piece-black-fill: #3F3F46;
+  --piece-black-stroke: #141418;
+  --piece-black-detail: #24242A;
+  --piece-black-shade: #2C2C32;
+
+  /* Radii Scale (Take Take Take generous rounded geometry) */
+  --radius-sm: 0.625rem;
+  --radius-md: 0.9375rem;
+  --radius-lg: 1.375rem;
+  --radius-xl: 1.75rem;
+  --radius-full: 9999px;
+
+  color-scheme: dark;
+}
+
+/* ============================================================================
+ * SWITCHABLE BOARD PALETTES + HARMONIZED ARENA BACKDROPS
+ * Default: Take Take Take Classic Violet (#ADAFE0 / #5C44D9 + #180B3D canvas)
+ * Alternatives: Tournament Sage, Architectural Slate, Classic Walnut
+ * ============================================================================ */
+
+:root,
+[data-board-theme="taketake"] {
+  --arena-canvas: #180B3D;
+  --arena-coach-canvas: #100B1E;
+  --arena-sheet: #211D3B;
+  --arena-bubble: #1F1636;
+  --arena-bubble-border: rgba(179, 181, 255, 0.72);
+  --arena-user-pill: #C5C8FF;
+  --arena-user-pill-ink: #180B3D;
+  --arena-scrim: rgba(8, 5, 20, 0.62);
+  --arena-bot-badge: #8E7BFF;
+  --arena-bot-eye: #140D2A;
+  --arena-tier-pill: rgba(136, 119, 196, 0.35);
+  --arena-tier-ink: #DDD6FF;
+  --arena-player-avatar: #B3B5FF;
+  --arena-player-avatar-ink: #180B3D;
+  --arena-divider: #322F4C;
+
+  --board-light: #ADAFE0;
+  --board-dark: #5C44D9;
+  --board-last-move: rgba(233, 128, 241, 0.76);
+  --board-selected: rgba(233, 128, 241, 0.84);
+  --board-check: rgba(217, 68, 36, 0.82);
+  --board-hint-dot: rgba(24, 11, 61, 0.28);
+  --board-hint-ring: rgba(24, 11, 61, 0.34);
+  --board-coord-on-light: #5C44D9;
+  --board-coord-on-dark: #BFC1EC;
+  --board-arrow: rgba(255, 255, 255, 0.90);
+}
+
+[data-board-theme="sage"] {
+  --arena-canvas: #0D1712;
+  --arena-coach-canvas: #09110D;
+  --arena-sheet: #16231C;
+  --arena-bubble: #192A21;
+  --arena-bubble-border: rgba(110, 214, 148, 0.65);
+  --arena-user-pill: #D5F5DF;
+  --arena-user-pill-ink: #0D1F14;
+  --arena-scrim: rgba(6, 12, 9, 0.62);
+  --arena-bot-badge: #5EC97D;
+  --arena-bot-eye: #0B1910;
+  --arena-tier-pill: rgba(94, 201, 125, 0.22);
+  --arena-tier-ink: #C6F3D3;
+  --arena-player-avatar: #C5F0D2;
+  --arena-player-avatar-ink: #0D1F14;
+  --arena-divider: rgba(255, 255, 255, 0.09);
+
+  --board-light: #EBECD0;
+  --board-dark: #739552;
+  --board-last-move: rgba(245, 246, 130, 0.62);
+  --board-selected: rgba(216, 236, 112, 0.72);
+  --board-check: rgba(217, 68, 36, 0.82);
+  --board-hint-dot: rgba(20, 32, 16, 0.26);
+  --board-hint-ring: rgba(20, 32, 16, 0.32);
+  --board-coord-on-light: #59763D;
+  --board-coord-on-dark: #EBECD0;
+  --board-arrow: rgba(255, 198, 72, 0.90);
+}
+
+[data-board-theme="slate"] {
+  --arena-canvas: #0F161E;
+  --arena-coach-canvas: #0A1017;
+  --arena-sheet: #192430;
+  --arena-bubble: #1C2938;
+  --arena-bubble-border: rgba(139, 196, 245, 0.65);
+  --arena-user-pill: #D4E8FA;
+  --arena-user-pill-ink: #0F1A26;
+  --arena-scrim: rgba(7, 11, 17, 0.64);
+  --arena-bot-badge: #76A9D4;
+  --arena-bot-eye: #0E1722;
+  --arena-tier-pill: rgba(118, 169, 212, 0.24);
+  --arena-tier-ink: #D2E6F7;
+  --arena-player-avatar: #C6DFF5;
+  --arena-player-avatar-ink: #0F1A26;
+  --arena-divider: rgba(255, 255, 255, 0.09);
+
+  --board-light: #DEE3E8;
+  --board-dark: #667F94;
+  --board-last-move: rgba(124, 196, 245, 0.56);
+  --board-selected: rgba(96, 180, 245, 0.68);
+  --board-check: rgba(217, 68, 36, 0.82);
+  --board-hint-dot: rgba(16, 28, 42, 0.26);
+  --board-hint-ring: rgba(16, 28, 42, 0.32);
+  --board-coord-on-light: #4C6478;
+  --board-coord-on-dark: #DEE3E8;
+  --board-arrow: rgba(100, 224, 216, 0.90);
+}
+
+[data-board-theme="walnut"] {
+  --arena-canvas: #1B130E;
+  --arena-coach-canvas: #130D09;
+  --arena-sheet: #291E17;
+  --arena-bubble: #2E221A;
+  --arena-bubble-border: rgba(235, 191, 134, 0.62);
+  --arena-user-pill: #F5E1C8;
+  --arena-user-pill-ink: #24170E;
+  --arena-scrim: rgba(12, 8, 5, 0.64);
+  --arena-bot-badge: #D69B66;
+  --arena-bot-eye: #21150D;
+  --arena-tier-pill: rgba(214, 155, 102, 0.24);
+  --arena-tier-ink: #F2D7B8;
+  --arena-player-avatar: #EED5B6;
+  --arena-player-avatar-ink: #24170E;
+  --arena-divider: rgba(255, 255, 255, 0.09);
+
+  --board-light: #F0D9B5;
+  --board-dark: #9B6D47;
+  --board-last-move: rgba(244, 214, 102, 0.58);
+  --board-selected: rgba(244, 198, 84, 0.68);
+  --board-check: rgba(217, 68, 36, 0.82);
+  --board-hint-dot: rgba(34, 20, 10, 0.26);
+  --board-hint-ring: rgba(34, 20, 10, 0.32);
+  --board-coord-on-light: #7D5434;
+  --board-coord-on-dark: #F0D9B5;
+  --board-arrow: rgba(255, 224, 118, 0.90);
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ============================================================================
+ * BASE RESET & MOBILE SAFETY
+ * ============================================================================ */
+
+html,
+body {
+  overflow-x: clip;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+ * TAKE TAKE TAKE SURFACES & TACTILE BUTTONS
+ * ============================================================================ */
+
+.surface-card {
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.surface-tile {
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.btn-tactile-primary {
+  background-color: var(--accent-primary);
+  color: var(--text-on-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 3px 0 0 var(--accent-primary-lip),
+    0 8px 22px -6px var(--accent-primary-ring);
+  transform: translateY(0);
+  transition:
+    background-color 140ms ease,
+    transform 90ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 90ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-tactile-primary:hover:not(:disabled) {
+  background-color: var(--accent-primary-hover);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 0 0 var(--accent-primary-lip),
+    0 12px 26px -6px var(--accent-primary-ring);
+}
+
+.btn-tactile-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 1px 0 0 var(--accent-primary-lip);
+}
+
+.btn-tactile-secondary {
+  background-color: var(--btn-secondary-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    inset 0 1px 0 var(--sheen-top),
+    0 3px 0 0 var(--btn-secondary-lip);
+  transform: translateY(0);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 90ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 90ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-tactile-secondary:hover:not(:disabled) {
+  background-color: var(--btn-secondary-hover);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.btn-tactile-secondary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 var(--btn-secondary-lip);
+}
+
+.btn-tactile-danger {
+  background-color: var(--status-danger);
+  color: var(--text-on-danger);
+  box-shadow: 0 3px 0 0 var(--status-danger-lip);
+  transition: filter 140ms ease, transform 90ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-tactile-danger:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.btn-tactile-danger:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+.focus-ring:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 2px;
+}
+
+@keyframes check-ring-pulse {
+  0%, 100% {
+    box-shadow: inset 0 0 0 3px var(--board-check), inset 0 0 22px var(--board-check);
+  }
+  50% {
+    box-shadow: inset 0 0 0 5px var(--board-check), inset 0 0 32px var(--board-check);
+  }
+}
+
+.square-in-check {
+  animation: check-ring-pulse 1.5s ease-in-out infinite;
+}
+
+/* ============================================================================
+ * TIERED ACCESSIBLE REDUCED MOTION
+ * ============================================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .square-in-check {
+    animation: none !important;
+    box-shadow: inset 0 0 0 3px var(--board-check), inset 0 0 20px var(--board-check);
+  }
+}

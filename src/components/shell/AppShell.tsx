@@ -39,6 +39,7 @@ export function Brand() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [panel, setPanel] = useState(""),
+    [tourOpen, setTourOpen] = useState(false),
     path = usePathname(),
     s = useDesignStore();
 
@@ -109,12 +110,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           close={() => setPanel("")}
           onReplayTour={() => {
             setPanel("");
-            s.setHasSeenTour(false);
+            setTourOpen(true);
           }}
         />
       )}
-      {!s.hasSeenTour && !panel && (
-        <OnboardingTour onDone={() => s.setHasSeenTour(true)} />
+      {tourOpen && (
+        <OnboardingTour
+          onDone={() => {
+            setTourOpen(false);
+            s.setHasSeenTour(true);
+          }}
+        />
       )}
     </div>
   );

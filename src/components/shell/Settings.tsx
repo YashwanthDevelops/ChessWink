@@ -7,6 +7,7 @@ import { TempoBoard } from "@/components/chess/TempoBoard";
 import { ChessPiece } from "@/components/chess/ChessPiece";
 import { Check, ArrowClockwise, Play } from "@phosphor-icons/react";
 import { soundEngine } from "@/lib/sound";
+import { useEngineStatus } from "@/engine/engineStatus";
 const options = [
   ["soundEnabled", "Sound"],
   ["moveSounds", "Move sounds"],
@@ -16,6 +17,7 @@ const options = [
   ["coordinates", "Coordinates"],
   ["highlights", "Last move"],
   ["zen", "Zen mode"],
+  ["botSpeech", "Bot messages in Focus"],
   ["celebrations", "Replay celebrations"],
 ] as const;
 const preview = [
@@ -33,6 +35,7 @@ export function Settings({
   const s = useDesignStore(),
     [step, setStep] = useState(0),
     [name, setName] = useState(s.displayName);
+  const engines = useEngineStatus();
   useEffect(() => {
     if (step === 0) return;
     const t = setTimeout(() => {
@@ -147,9 +150,40 @@ export function Settings({
         ))}
       </div>
       <p className="muted">
-        Zen mode hides names, ratings and avatars during play. Hanging piece
-        threats highlight undefended pieces in Coach mode.
+        Zen mode hides names, ratings and avatars during play. Bot messages are
+        off in Focus by default. Hanging piece threats highlight undefended
+        pieces in Coach mode.
       </p>
+      <section className="engine-settings" aria-labelledby="engine-settings-title">
+        <h3 id="engine-settings-title">Analysis engines</h3>
+        <p className="muted">
+          Engine details stay here so the board and coaching remain focused.
+        </p>
+        <div>
+          <span>Stockfish 19</span>
+          <strong data-state={engines.stockfish}>
+            {engines.stockfish === "ready"
+              ? "Ready"
+              : engines.stockfish === "loading"
+                ? "Loading when needed"
+                : engines.stockfish === "error"
+                  ? "Unavailable"
+                  : "Loads when needed"}
+          </strong>
+        </div>
+        <div>
+          <span>Maia 3</span>
+          <strong data-state={engines.maia}>
+            {engines.maia === "ready"
+              ? "Ready"
+              : engines.maia === "loading"
+                ? `Loading · ${Math.round(engines.maiaProgress)}%`
+                : engines.maia === "error"
+                  ? "Unavailable"
+                  : "Loads when needed"}
+          </strong>
+        </div>
+      </section>
       <form
         className="name-row"
         onSubmit={(e) => {

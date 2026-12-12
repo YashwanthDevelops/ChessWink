@@ -26,6 +26,13 @@ export default function Home() {
   const solved = s.activity[s.day]?.puzzles.includes(
     TACTICAL_PUZZLES[dailyIndex(s.day)].id,
   );
+  const lessonLabel = last?.lesson?.split(" · ")[0] ?? "";
+  const lessonMove = lessonLabel.match(/^(\d+)(\. |… )(.+)$/);
+  const retryPly = lessonMove
+    ? Number(lessonMove[1]) * 2 - (lessonMove[2] === ". " ? 1 : 0)
+    : null;
+  const hasMistake =
+    !!last?.lesson && /inaccuracy|mistake|blunder|stronger|miss/i.test(last.lesson);
   return (
     <div className="wrap home">
       <div className="headline">
@@ -100,6 +107,30 @@ export default function Home() {
         </div>
       ) : (
         <Tactic key={s.day} home />
+      )}
+      {last?.lesson && (
+        <section className="previous-lesson-card">
+          <div>
+            <span className="eyebrow">YOUR LAST GAME</span>
+            <h2>{hasMistake ? "One move worth another look" : "Keep learning from your last game"}</h2>
+            <p>
+              <strong>{lessonLabel}</strong>
+              {" · "}
+              {last.lesson.split(" · ").slice(1).join(" · ")}
+            </p>
+          </div>
+          <Link
+            className="sub"
+            href={
+              retryPly && hasMistake
+                ? `/games?review=${encodeURIComponent(last.id)}&retry=${retryPly}`
+                : `/games?review=${encodeURIComponent(last.id)}`
+            }
+          >
+            {retryPly && hasMistake ? `Retry ${lessonLabel}` : "Open game review"}
+            <ArrowRight />
+          </Link>
+        </section>
       )}
       <div className="shortcuts">
         {last ? (

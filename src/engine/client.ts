@@ -12,7 +12,12 @@ import { maiaPickBotMove } from "./maiaBridge";
 export type ClientJob =
   | { type: "review"; pgn: string; player: "w" | "b" }
   | { type: "bot"; fen: string; bot: BotProfile; priorFens?: string[] }
+  | { type: "stockfish-bot"; fen: string; bot: BotProfile }
   | { type: "hint"; fen: string };
+
+export function engineForJob(job: ClientJob): "Maia 3" | "Stockfish 19" {
+  return job.type === "bot" && job.bot.elo <= 1950 ? "Maia 3" : "Stockfish 19";
+}
 
 /**
  * Runs engine tasks via Maia 3 (for human-like bots <= 1950 ELO) and
@@ -28,11 +33,15 @@ export function engineJob<T>(
 
   const run = async () => {
     try {
-      if (job.type === "bot") {
+      if (job.type === "bot" || job.type === "stockfish-bot") {
         let res = null;
-        if (job.bot.elo <= 1950) {
+        if (engineForJob(job) === "Maia 3") {
           try {
-            res = await maiaPickBotMove(job.fen, job.bot, job.priorFens ?? []);
+            res = await maiaPickBotMove(
+              job.fen,
+              job.bot,
+              job.type === "bot" ? (job.priorFens ?? []) : [],
+            );
           } catch {
             // If Maia ONNX fails to load on an unsupported device, use Stockfish 19 WASM
             res = await stockfishPickBotMove(job.fen, job.bot);
@@ -104,7 +113,9 @@ export function useReview(
   }, [pgn, player, saved]);
 
   return {
-    review: saved ?? (pgn && last?.player === player ? last.review : null),
+    review:
+      saved ??
+      (pgn && last?.pgn === pgn && last.player === player ? last.review : null),
     failed,
   };
 }

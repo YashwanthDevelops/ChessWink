@@ -79,7 +79,10 @@ function parsePgnRecord(
 function History() {
   const { savedGames, active, saveCompletedGame } = useDesignStore();
   const router = useRouter();
-  const id = useSearchParams().get("review");
+  const searchParams = useSearchParams();
+  const id = searchParams.get("review");
+  const retryPlyValue = Number(searchParams.get("retry"));
+  const startRetry = Number.isInteger(retryPlyValue) && retryPlyValue > 0;
   const game = savedGames.find((g) => g.id === id);
 
   const [importing, setImporting] = useState(false);
@@ -103,8 +106,16 @@ function History() {
 
   if (game)
     return (
-      <SummaryReviewPanel key={game.id} game={game}>
-        <Link className="primary" href="/bots">
+      <SummaryReviewPanel
+        key={`${game.id}-${startRetry ? retryPlyValue : "final"}`}
+        game={game}
+        initialPly={startRetry ? retryPlyValue : undefined}
+        startRetry={startRetry}
+      >
+        <Link
+          className="primary"
+          href={game.mode === "friend" ? "/friends" : "/bots"}
+        >
           Play again
         </Link>
       </SummaryReviewPanel>

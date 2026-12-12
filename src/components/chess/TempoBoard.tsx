@@ -271,6 +271,34 @@ export function TempoBoard({
     to: Square;
     color: "w" | "b";
   } | null>(null);
+  const [settledBadge, setSettledBadge] = React.useState(moveBadge);
+  const badgeKey = moveBadge?.fxKey,
+    badgeSquare = moveBadge?.square,
+    badgeClassification = moveBadge?.classification;
+  React.useEffect(() => {
+    if (!badgeSquare || !badgeClassification || badgeKey === undefined) {
+      setSettledBadge(null);
+      return;
+    }
+    setSettledBadge(null);
+    const delay = reduced ? 0 : speed === "Fast" ? 100 : 175;
+    const timer = window.setTimeout(
+      () =>
+        setSettledBadge({
+          fxKey: badgeKey,
+          square: badgeSquare,
+          classification: badgeClassification,
+        }),
+      delay,
+    );
+    return () => window.clearTimeout(timer);
+  }, [
+    badgeKey,
+    badgeSquare,
+    badgeClassification,
+    reduced,
+    speed,
+  ]);
 
   // User right-click drawn arrows & highlighted squares
   const [userArrows, setUserArrows] = React.useState<BoardArrow[]>([]);
@@ -902,13 +930,13 @@ export function TempoBoard({
 
         {/* Per-Move Distinct Classification Microanimation FX */}
         <AnimatePresence>
-          {moveBadge && (
+          {settledBadge && (
             <MoveClassificationFX
-              key={moveBadge.fxKey}
-              classification={moveBadge.classification}
-              col={squareToVisual(moveBadge.square, orientation).col}
-              row={squareToVisual(moveBadge.square, orientation).row}
-              fxKey={moveBadge.fxKey}
+              key={settledBadge.fxKey}
+              classification={settledBadge.classification}
+              col={squareToVisual(settledBadge.square, orientation).col}
+              row={squareToVisual(settledBadge.square, orientation).row}
+              fxKey={settledBadge.fxKey}
             />
           )}
         </AnimatePresence>

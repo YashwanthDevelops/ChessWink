@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sheet } from "@/components/ui/Sheet";
 import { BotAvatar } from "@/components/chess/BotAvatar";
@@ -30,6 +30,31 @@ export function PlayModal({ close }: { close: () => void }) {
     [mode, setMode] = useState<Mode>("focus");
   const s = useDesignStore(),
     bot = BOT_ROSTER.find((b) => !s.botCrowns[b.id]) ?? BOT_ROSTER[0];
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(
+        window.localStorage.getItem("chesswink-quick-start") ?? "{}",
+      ) as { mode?: Mode; tc?: string };
+      if (saved.mode === "focus" || saved.mode === "coach") setMode(saved.mode);
+      if (TIME_PRESETS.some((preset) => preset.id === saved.tc))
+        setTc(saved.tc!);
+    } catch {
+      // Keep the accessible defaults if local storage is unavailable.
+    }
+  }, []);
+  function remember(next: { mode?: Mode; tc?: string }) {
+    try {
+      const stored = JSON.parse(
+        window.localStorage.getItem("chesswink-quick-start") ?? "{}",
+      ) as { mode?: Mode; tc?: string };
+      window.localStorage.setItem(
+        "chesswink-quick-start",
+        JSON.stringify({ ...stored, ...next }),
+      );
+    } catch {
+      // The selected values still work for this session.
+    }
+  }
   return (
     <Sheet title="Play" close={close}>
       {s.active && (
@@ -37,7 +62,53 @@ export function PlayModal({ close }: { close: () => void }) {
           Continue your game <ArrowRight />
         </Link>
       )}
-      <div className="play-grid">
+      <section className="quick-start-card">
+        <div className="quick-start-copy">
+          <BotAvatar
+            bg={bot.avatarBg}
+            eyeColor={bot.avatarEye}
+            eyeStyle={bot.eyeStyle}
+          />
+          <div>
+            <strong>Quick game</strong>
+            <small>
+              {bot.name} · {tc} · {mode === "coach" ? "Coach" : "Focus"}
+            </small>
+          </div>
+        </div>
+        <Link className="primary" href={playUrl(bot.id, tc, mode)}>
+          Start playing <ArrowRight />
+        </Link>
+      </section>
+      <details className="play-customize">
+        <summary>Customize this game</summary>
+        <div className="setup" style={{ gap: 12, marginTop: 12 }}>
+          <ModePicker
+            value={mode}
+            change={(value) => {
+              setMode(value);
+              remember({ mode: value });
+            }}
+          />
+          <div className="time-grid" role="group" aria-label="Time control">
+            {TIME_PRESETS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={tc === t.id}
+                onClick={() => {
+                  setTc(t.id);
+                  remember({ tc: t.id });
+                }}
+              >
+                <strong>{t.label}</strong>
+                <small>{t.category}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      </details>
+      <div className="play-grid play-secondary">
         <Link href="/puzzles">
           Puzzles<small>Train tactics</small>
           <ChessPiece piece="wN" className="size-14" />
@@ -60,28 +131,6 @@ export function PlayModal({ close }: { close: () => void }) {
           <UsersThree weight="fill" size={48} color="#c0b7ff" />
         </Link>
       </div>
-      <h3>
-        Quick game against {bot.name} · {bot.elo}
-      </h3>
-      <div className="setup" style={{ gap: 12, marginTop: 10 }}>
-        <ModePicker value={mode} change={setMode} />
-        <div className="time-grid" role="group" aria-label="Time control">
-          {TIME_PRESETS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={tc === t.id}
-              onClick={() => setTc(t.id)}
-            >
-              <strong>{t.label}</strong>
-              <small>{t.category}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-      <Link className="primary w-full mt-4" href={playUrl(bot.id, tc, mode)}>
-        Start game <ArrowRight />
-      </Link>
     </Sheet>
   );
 }

@@ -1,0 +1,245 @@
+.panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 245px;
+  gap: 10px;
+}
+.panel :global(.friend-moves) {
+  padding: 4px 6px;
+  line-height: 2;
+}
+.panel .tab {
+  gap: 6px;
+}
+.trigger {
+  position: relative;
+  align-self: center;
+  min-height: 44px;
+  gap: 7px;
+}
+.trigger svg {
+  flex-shrink: 0;
+}
+.unread {
+  display: grid;
+  place-items: center;
+  min-width: 21px;
+  padding: 0 5px;
+  height: 21px;
+  font: 800 12px/1 var(--font-sans, sans-serif);
+  border-radius: 16px;
+  background: #b8aaff;
+  color: #151323;
+}
+.dialog {
+  position: fixed;
+  inset: auto 0 auto;
+  margin: 0 auto;
+  transform: translateY(-100%);
+  width: min(100%, 480px);
+  height: min(550px, 65dvh, calc(var(--chat-height, 100dvh) - 8px));
+  max-width: 100%;
+  max-height: none;
+  background: #212123;
+  color: white;
+  border: 1px solid #ffffff0d;
+  border-radius: 25px 25px 0 0;
+  padding: 0 16px max(12px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  box-shadow: 0 -5px 55px #0004;
+  animation: openChat 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.dialog::backdrop {
+  background: #07070b99;
+}
+@keyframes openChat {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-100% + 16px));
+  }
+}
+@media (min-width: 901px) and (min-height: 601px) {
+  .dialog {
+    transform: translateY(calc(-50% - var(--chat-height) / 2));
+    border-radius: 24px;
+    animation: fadeChat 0.16s both;
+  }
+}
+@keyframes fadeChat {
+  from {
+    opacity: 0;
+  }
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 9px;
+}
+.panel .body {
+  height: auto;
+  flex: 1 1 0;
+}
+.top,
+.form,
+.message,
+.empty {
+  display: flex;
+  align-items: center;
+}
+.top {
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid #ffffff10;
+  font-size: 15px;
+}
+.top button {
+  background: transparent;
+  font-size: 20px;
+}
+.name {
+  margin-right: auto;
+  min-width: 0;
+}
+.name strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+}
+.name small {
+  display: block;
+  font-size: 12px;
+  color: #bab8c6;
+}
+.empty {
+  flex-direction: column;
+  margin: auto;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  padding: 8px 2px;
+}
+.empty > svg {
+  color: #b5a6ff;
+}
+.empty span {
+  color: #bcbac6;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.empty span svg {
+  display: inline;
+  vertical-align: -2px;
+}
+.log {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 12px;
+  padding: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #454550 transparent;
+}
+.message {
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.message p {
+  margin: 0;
+  max-width: 88%;
+  padding: 9px 13px;
+  color: #f9f9ff;
+  background: #36353c;
+  line-height: 1.5;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border-radius: 17px 17px 17px 5px;
+}
+.message time {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #b5b3bf;
+  margin: 0 4px;
+}
+.message[data-own="true"] {
+  align-items: flex-end;
+}
+.message[data-own="true"] p {
+  background: #6040dd;
+  border-radius: 17px 17px 5px 17px;
+}
+.form {
+  background: #141416;
+  border: 1px solid #ffffff1a;
+  border-radius: 18px;
+  padding: 4px;
+  gap: 8px;
+}
+.form:focus-within {
+  border-color: #b9acff;
+}
+.form input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  font: 500 16px/1.5 var(--font-sans, sans-serif);
+  height: 44px;
+  border: 0;
+  outline: none;
+  padding: 0 0 0 10px;
+  color: white;
+}
+.form input::placeholder {
+  color: #9998a1;
+}
+.form small {
+  font-size: 12px;
+  color: #c4c0cc;
+}
+.send {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #fff;
+  background: var(--accent-primary);
+  border-radius: 14px;
+  transition: transform 0.12s;
+}
+.send:active {
+  transform: scale(0.94);
+}
+.send:disabled {
+  background: #37373b;
+}
+.error {
+  font-size: 13px;
+  color: #ffb8a6;
+}
+@media (max-width: 900px), (max-height: 600px) {
+  :global(.match-panel) > .trigger {
+    width: 100%;
+  }
+  .top {
+    gap: 3px;
+  }
+}
+@media (max-height: 480px) {
+  .dialog {
+    height: calc(var(--chat-height, 100dvh) - 6px);
+  }
+  .empty > svg {
+    display: none;
+  }
+}

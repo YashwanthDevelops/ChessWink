@@ -16,6 +16,14 @@ export interface RoomEmote {
   at: number;
 }
 
+export interface ChatMessage {
+  id: string;
+  clientId: string;
+  from: "w" | "b";
+  text: string;
+  at: number;
+}
+
 export interface MultiplayerRoom {
   code: string;
   matchId: string;
@@ -40,6 +48,9 @@ export interface MultiplayerRoom {
   termination: string | null;
   rematchVotes: ("w" | "b")[];
   lastEmote?: RoomEmote | null;
+  chatRevision?: number;
+  chatMessages?: ChatMessage[];
+  chatClientIds?: string[];
 }
 
 export interface PublicRoomSnapshot {
@@ -67,6 +78,7 @@ export interface PublicRoomSnapshot {
   termination: string | null;
   rematchVotes: ("w" | "b")[];
   lastEmote: RoomEmote | null;
+  chatRevision: number;
 }
 
 type Listener = (snapshot: PublicRoomSnapshot) => void;
@@ -207,18 +219,27 @@ export function toPublicSnapshot(room: MultiplayerRoom): PublicRoomSnapshot {
     termination: room.termination,
     rematchVotes: room.rematchVotes,
     lastEmote: room.lastEmote ?? null,
+    chatRevision: room.chatRevision ?? 0,
   };
 }
 
-function broadcast(room: MultiplayerRoom) {
-  const snap = toPublicSnapshot(room);
+function persist(room: MultiplayerRoom) {
   database()
     .prepare(
       "INSERT INTO rooms VALUES(?,?,?,1) ON CONFLICT(code) DO UPDATE SET body=excluded.body,updated=excluded.updated,version=rooms.version+1",
     )
     .run(room.code, JSON.stringify(room), Date.now());
+}
+
+function notifyRoom(snapshot: PublicRoomSnapshot) {
+  for (const fn of listeners.get(snapshot.code) ?? []) fn(snapshot);
+}
+
+function broadcast(room: MultiplayerRoom) {
+  const snap = toPublicSnapshot(room);
+  persist(room);
   schedule(room);
-  for (const fn of listeners.get(room.code) ?? []) fn(snap);
+  notifyRoom(snap);
 }
 export function subscribeRoom(raw: string, fn: Listener) {
   const code = normalizeCode(raw);
@@ -233,6 +254,7 @@ export function subscribeRoom(raw: string, fn: Listener) {
       snap.drawOfferFrom,
       snap.rematchVotes,
       snap.lastEmote?.at ?? 0,
+      snap.chatRevision,
       snap.whiteConnected,
       snap.blackConnected,
       snap.turnStartedAt === null
@@ -413,6 +435,90 @@ function resolveSeat(
   if (room.white?.token === token) return "w";
   if (room.black?.token === token) return "b";
   return null;
+}
+
+type ChatResult =
+  | { ok: true; matchId: string; chatRevision: number; messages: ChatMessage[] }
+  | { ok: false; status: number; error: string };
+
+function chatResult(room: MultiplayerRoom): ChatResult {
+  return {
+    ok: true,
+    matchId: room.matchId,
+    chatRevision: room.chatRevision ?? 0,
+    messages: room.chatMessages ?? [],
+  };
+}
+
+export function getRoomChat(code: string, seatToken: string): ChatResult {
+  const room = load(code);
+  if (!room) return { ok: false, status: 404, error: "Room not found" };
+  if (!resolveSeat(room, seatToken))
+    return { ok: false, status: 403, error: "Not seated in room" };
+  return chatResult(room);
+}
+
+export function postRoomChat(params: {
+  code: string;
+  seatToken: string;
+  matchId: unknown;
+  clientId: unknown;
+  text: unknown;
+}): ChatResult {
+  const { code, seatToken, matchId, clientId, text } = params;
+  const message = typeof text === "string" ? text.trim() : "";
+  const { result, room: changedRoom } = atomic<{
+    result: ChatResult;
+    room?: MultiplayerRoom;
+  }>(() => {
+    const room = load(code);
+    if (!room)
+      return { result: { ok: false, status: 404, error: "Room not found" } };
+    const from = resolveSeat(room, seatToken);
+    if (!from)
+      return {
+        result: { ok: false, status: 403, error: "Not seated in room" },
+      };
+    if (
+      typeof matchId !== "string" ||
+      typeof clientId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(clientId) ||
+      !message ||
+      message.length > 560 ||
+      Array.from(message).length > 280 ||
+      /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(message)
+    )
+      return {
+        result: { ok: false, status: 400, error: "Invalid chat message" },
+      };
+    if (matchId !== room.matchId)
+      return { result: { ok: false, status: 409, error: "Match has changed" } };
+
+    const key = `${from}:${clientId}`;
+    const ids = room.chatClientIds ?? [];
+    if (ids.includes(key)) return { result: chatResult(room) };
+
+    const at = Date.now();
+    const messages = room.chatMessages ?? [];
+    const recent = messages.filter(
+      (entry) => entry.from === from && entry.at > at - 10_000,
+    );
+    if (recent.length >= 5)
+      return {
+        result: { ok: false, status: 429, error: "Too many chat messages" },
+      };
+
+    room.chatMessages = [
+      ...messages.slice(-49),
+      { id: genToken(), clientId, from, text: message, at },
+    ];
+    room.chatClientIds = [...ids.slice(-99), key];
+    room.chatRevision = (room.chatRevision ?? 0) + 1;
+    persist(room);
+    return { result: chatResult(room), room };
+  });
+  if (changedRoom) notifyRoom(toPublicSnapshot(changedRoom));
+  return result;
 }
 
 function move(params: {
@@ -607,6 +713,9 @@ function action(params: {
           room.drawOfferFrom = null;
           room.rematchVotes = [];
           room.lastEmote = null;
+          room.chatMessages = [];
+          room.chatClientIds = [];
+          room.chatRevision = (room.chatRevision ?? 0) + 1;
         }
       }
       break;

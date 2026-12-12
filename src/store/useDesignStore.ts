@@ -44,6 +44,7 @@ export const defaults = {
   coordinates: true,
   highlights: true,
   zen: false,
+  botSpeech: false,
   celebrations: true,
 };
 type Preferences = typeof defaults;
@@ -58,6 +59,7 @@ interface State extends Preferences {
   streakDays: number;
   day: number;
   puzzleRating: number;
+  ratedPuzzleIds: string[];
   puzzleRushBest: number;
   completedEndgames: string[];
   hasSeenTour: boolean;
@@ -67,7 +69,12 @@ interface State extends Preferences {
   setActive: (game: ActiveGame | null) => void;
   refresh: () => void;
   solve: (id: string) => void;
-  recordPuzzleResult: (puzzleRating: number, solved: boolean) => number;
+  recordPuzzleResult: (
+    puzzleId: string,
+    puzzleRating: number,
+    solved: boolean,
+    hinted?: boolean,
+  ) => number;
   recordRushScore: (score: number) => void;
   completeEndgame: (id: string) => void;
   setHasSeenTour: (seen: boolean) => void;
@@ -96,6 +103,7 @@ export const useDesignStore = create<State>()(
       day: localDay(),
       ...stats({}),
       puzzleRating: 900,
+      ratedPuzzleIds: [],
       puzzleRushBest: 0,
       completedEndgames: [],
       hasSeenTour: false,
@@ -110,9 +118,14 @@ export const useDesignStore = create<State>()(
       setActive: (active) => set({ active }),
       refresh: () => set((s) => ({ day: localDay(), ...stats(s.activity) })),
       solve: (id) => set((s) => activityForDay(s.activity, id)),
-      recordPuzzleResult: (targetRating, solved) => {
+      recordPuzzleResult: (puzzleId, targetRating, solved, hinted = false) => {
         let delta = 0;
         set((s) => {
+          // A puzzle ID is one rated challenge. Hinted and repeated attempts
+          // are practice; skipping a puzzle never calls this action.
+          if (s.ratedPuzzleIds.includes(puzzleId)) return s;
+          const ratedPuzzleIds = [...s.ratedPuzzleIds, puzzleId];
+          if (hinted) return { ratedPuzzleIds };
           const current = s.puzzleRating || 900;
           const expected =
             1 / (1 + Math.pow(10, (targetRating - current) / 400));
@@ -121,7 +134,7 @@ export const useDesignStore = create<State>()(
           if (solved && delta < 5) delta = 5;
           if (!solved && delta > -5) delta = -5;
           const next = Math.max(400, Math.min(2400, current + delta));
-          return { puzzleRating: next };
+          return { puzzleRating: next, ratedPuzzleIds };
         });
         return delta;
       },
@@ -173,6 +186,7 @@ export const useDesignStore = create<State>()(
           soundEnabled: old.soundEnabled ?? true,
           showLegalDots: old.showLegalDots ?? true,
           savedGames: games,
+          ratedPuzzleIds: old.ratedPuzzleIds ?? [],
           botCrowns: old.botCrowns ?? {},
           activity,
           displayName:

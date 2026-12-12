@@ -1,0 +1,119 @@
+/* Keep the checked king marked even when the pulse animation is disabled. */
+:global(.match-body):has(> .finish) :global(.square-in-check) {
+  animation-iteration-count: 1;
+  box-shadow:
+    inset 0 0 0 3px var(--board-check),
+    inset 0 0 20px var(--board-check);
+}
+
+.replay {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px;
+  min-height: 46px;
+  border-radius: 14px;
+  color: #d1c9ff;
+  background: var(--accent-primary-soft);
+  font-size: 14px;
+  font-weight: 750;
+  margin-bottom: 14px;
+}
+.replay span {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 16px;
+}
+.replay:hover {
+  background: #6741ff50;
+}
+@media (min-width: 901px) and (min-height: 601px) {
+  .finish {
+    justify-content: center;
+  }
+  .result {
+    flex-direction: column;
+    text-align: center;
+    gap: 14px;
+    padding-bottom: 24px;
+  }
+  .result strong {
+    margin-inline: auto;
+    letter-spacing: 0.06em;
+  }
+  .result p {
+    margin-top: 6px;
+  }
+  .result .icon {
+    width: 72px;
+    height: 72px;
+    border-radius: 23px;
+  }
+  .result .icon svg {
+    width: 40px;
+    height: 40px;
+  }
+  .actions {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+  }
+  .actions > button:first-child:nth-last-child(3) {
+    grid-column: 1/-1;
+  }
+}
+.reveal {
+  animation: arrive 260ms ease-out both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.result {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-block: 8px 18px;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: var(--accent-primary-soft);
+  color: #b9aaff;
+}
+.result h2 {
+  font-size: 21px;
+  font-weight: 780;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.result p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.result b {
+  color: white;
+}
+.result strong {
+  margin-left: auto;
+  font-size: 20px;
+  white-space: nowrap;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.actions > :is(button, a) {
+  flex: 1 0 auto;
+  padding-inline: 12px;
+}
+.actions > p {
+  width: 100%;
+}

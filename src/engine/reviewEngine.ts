@@ -280,7 +280,10 @@ function avgAccuracy(list: AnalyzedMove[]): number {
     (acc, m) => acc + moveLossToAccuracy(m.winProbLoss),
     0,
   );
-  return Number(Math.max(18, Math.min(99.5, sum / list.length)).toFixed(1));
+  const observed = Math.max(18, Math.min(99.5, sum / list.length));
+  // A tiny sample should not look like a reliable game-wide percentage.
+  const confidence = Math.min(1, list.length / 8);
+  return Number((50 + (observed - 50) * confidence).toFixed(1));
 }
 
 function nonPawnMaterial(fen: string): {
@@ -374,6 +377,11 @@ export function estimateGameRating(params: {
   } else if (counts.blunder > 0) {
     perf = Math.min(perf, 1850 - counts.blunder * 150);
   }
+
+  // A few moves provide little evidence of playing strength. Apply this after
+  // opponent anchoring so a one-move result cannot inherit a high rating.
+  const sampleConfidence = Math.min(1, moveCount / 8);
+  perf = 1000 + (perf - 1000) * sampleConfidence;
 
   const rounded = Math.round(perf / 50) * 50;
   return Math.max(100, Math.min(2800, rounded));

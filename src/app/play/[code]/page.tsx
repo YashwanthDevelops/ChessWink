@@ -14,7 +14,9 @@ import {
 import { TempoBoard } from "@/components/chess/TempoBoard";
 import { Settings } from "@/components/shell/Settings";
 import { Player } from "@/components/play/Player";
+import { FriendChat, type ChatDraftRef } from "@/components/play/FriendChat";
 import { Sheet } from "@/components/ui/Sheet";
+import { GameFinish, useMateReplay } from "@/components/play/GameFinish";
 import { SummaryReviewPanel } from "@/components/play/SummaryReviewPanel";
 import {
   useDesignStore,
@@ -55,7 +57,9 @@ export default function FriendRoom() {
   const [premove, setPremove] = useState<{ from: Square; to: Square } | null>(
     null,
   );
+  const [reviewId, setReviewId] = useState<string | null>(null);
   const [retry, again] = useState(0);
+  const draftRef: ChatDraftRef = useRef(null);
   const [connected, setConnected] = useState(true);
   const endpoint = "/api/rooms/" + code;
   const room = seat?.room,
@@ -92,6 +96,8 @@ export default function FriendRoom() {
         latest.current = data.room;
         offset.current = data.room.serverNow - Date.now();
         tick(Date.now());
+        setOptimistic(null);
+        setPremove(null);
         setSeat(data);
         notify("");
         stream = new EventSource(endpoint + "/stream");
@@ -115,6 +121,14 @@ export default function FriendRoom() {
             again((n) => n + 1);
             return;
           }
+          const current = latest.current;
+          if (
+            !current ||
+            next.ply < current.ply ||
+            next.chatRevision < current.chatRevision ||
+            (current.status === "finished" && next.status === "playing")
+          )
+            return;
           if (next.ply > latest.current.ply) {
             const movedByOther =
               data.role === "spectator" ||
@@ -134,7 +148,9 @@ export default function FriendRoom() {
             }
           }
           setOptimistic((prev) =>
-            prev && next.ply > prev.basePly ? null : prev,
+            prev && (next.status !== "playing" || next.ply > prev.basePly)
+              ? null
+              : prev,
           );
           latest.current = next;
           offset.current = next.serverNow - Date.now();
@@ -177,7 +193,11 @@ export default function FriendRoom() {
     };
   }, [room, role]);
   useEffect(() => {
-    if (game) save(game);
+    if (game) {
+      save(game);
+      setPremove(null);
+      show((current) => (current === "resign" ? "" : current));
+    }
   }, [game, save]);
   const displayFen = optimistic?.fen ?? room?.fen;
   const displayLastMove = optimistic?.lastMove ?? room?.lastMove ?? null;
@@ -186,6 +206,7 @@ export default function FriendRoom() {
   const send = useCallback(
     async (data: Record<string, unknown>) => {
       if (!seat?.seatToken) return;
+      const requestMatchId = latest.current?.matchId;
       notify("");
       if (data.type !== "move") busy(true);
       const t0 = performance.now();
@@ -213,6 +234,20 @@ export default function FriendRoom() {
         } else {
           const body = await response.json();
           if (body?.room) {
+            if (body.room.matchId !== requestMatchId) {
+              // Rejoin to pick up the new seat when a rematch swaps sides.
+              again((n) => n + 1);
+              return;
+            }
+            const current = latest.current;
+            if (
+              !current ||
+              current.matchId !== requestMatchId ||
+              body.room.ply < current.ply ||
+              body.room.chatRevision < current.chatRevision ||
+              (current.status === "finished" && body.room.status === "playing")
+            )
+              return;
             latest.current = body.room;
             offset.current = body.room.serverNow - Date.now();
             setOptimistic(null);
@@ -232,7 +267,7 @@ export default function FriendRoom() {
 
   const playMove = useCallback(
     (from: Square, to: Square, promotion?: "q" | "r" | "b" | "n") => {
-      if (!room) return;
+      if (room?.status !== "playing") return;
       const probe = new Chess(room.fen);
       let applied = null;
       try {
@@ -293,6 +328,7 @@ export default function FriendRoom() {
       // Premove became illegal after opponent's move — silently cleared
     }
   }, [premove, room, role, optimistic, chess, playMove]);
+  const replay = useMateReplay(game);
   if (!room || !role)
     return (
       <div className="loading">
@@ -309,20 +345,50 @@ export default function FriendRoom() {
     playing = room.status === "playing",
     turn = chess.turn();
   const bottom = (role === "b") !== flip ? "b" : "w";
-  if (game && role !== "spectator")
+  const moveList = (
+    <div className="desktop-moves move-list friend-moves">
+      {room.pgn
+        .split("\n")
+        .filter((line) => !line.startsWith("["))
+        .join(" ")
+        .replace(/\*$/, "")
+        .trim() || "White to move"}
+    </div>
+  );
+  const chat =
+    role !== "spectator" && seat?.seatToken && room.status !== "waiting" ? (
+      <FriendChat
+        key={room.matchId}
+        room={room}
+        seatToken={seat.seatToken}
+        side={role}
+        serverTime={time + offset.current}
+        connected={connected}
+        draftRef={draftRef}
+      >
+        {playing ? moveList : null}
+      </FriendChat>
+    ) : null;
+  const finishActions = game && role !== "spectator" && (
+    <>
+      <button
+        className="primary"
+        disabled={pending || room.rematchVotes.includes(role)}
+        onClick={() => act("rematch")}
+      >
+        {room.rematchVotes.includes(role) ? "Waiting for friend" : "Rematch"}
+      </button>
+      <Link href="/" className="sub">
+        Home
+      </Link>
+      {chat}
+      {message && <p role="status">{message}</p>}
+    </>
+  );
+  if (game && reviewId === game.id)
     return (
       <SummaryReviewPanel game={game} key={game.id}>
-        <button
-          className="primary"
-          disabled={pending || room.rematchVotes.includes(role)}
-          onClick={() => act("rematch")}
-        >
-          {room.rematchVotes.includes(role) ? "Waiting for friend" : "Rematch"}
-        </button>
-        <Link href="/" className="sub">
-          Home
-        </Link>
-        {message}
+        {finishActions}
       </SummaryReviewPanel>
     );
   function row(color: Side) {
@@ -369,14 +435,14 @@ export default function FriendRoom() {
           {row(bottom === "w" ? "b" : "w")}
           <div className="board-frame">
             <TempoBoard
-              fen={displayFen ?? room.fen}
+              fen={replay.before ?? displayFen ?? room.fen}
               orientation={bottom}
               interactive={playing && turn === role}
               allowPremove={playing && player}
               premove={premove}
               onPremove={setPremove}
               allowedColor={role === "spectator" ? "both" : role}
-              lastMove={displayLastMove}
+              lastMove={replay.before ? null : displayLastMove}
               showLegalDots={s.showLegalDots}
               onMove={(from: Square, to: Square, promotion) =>
                 playMove(from, to, promotion)
@@ -385,128 +451,138 @@ export default function FriendRoom() {
           </div>
           {row(bottom)}
         </div>
-        <aside className="match-panel">
-          <div className="line">
-            <strong aria-live="polite">
-              {room.status === "waiting"
-                ? "Waiting for a friend"
-                : !playing
-                  ? room.termination
-                  : !player
-                    ? "Spectating"
-                    : turn === role
-                      ? "Your move"
-                      : "Friend’s move"}
-            </strong>
-            <span
-              className="engine-pill"
-              title={connected ? "Live connection active" : "Reconnecting"}
-            >
-              {connected ? "Live" : "Reconnecting…"}
-            </span>
-            <button
-              className="icon"
-              onClick={() => setFlip(!flip)}
-              aria-label="Flip board"
-            >
-              <ArrowsClockwise />
-            </button>
-          </div>
-          {room.lastEmote && Date.now() - room.lastEmote.at < 15_000 && (
-            <div className="bot-bubble" aria-live="polite">
-              <p>
-                <strong>
-                  {room.lastEmote.from === "w"
-                    ? room.whiteName || "White"
-                    : room.blackName || "Black"}
-                  :
-                </strong>{" "}
-                {room.lastEmote.text}
-              </p>
+        {game ? (
+          <GameFinish
+            key={game.id}
+            game={game}
+            san={room.lastMove?.san}
+            replay={replay}
+            onReview={() => setReviewId(game.id)}
+          >
+            {finishActions}
+          </GameFinish>
+        ) : (
+          <aside className="match-panel">
+            <div className="line">
+              <strong aria-live="polite">
+                {room.status === "waiting"
+                  ? "Waiting for a friend"
+                  : !playing
+                    ? room.termination
+                    : !player
+                      ? "Spectating"
+                      : turn === role
+                        ? "Your move"
+                        : "Friend’s move"}
+              </strong>
+              <span
+                className="engine-pill"
+                title={connected ? "Live connection active" : "Reconnecting"}
+              >
+                {connected ? "Live" : "Reconnecting…"}
+              </span>
+              <button
+                className="icon"
+                onClick={() => setFlip(!flip)}
+                aria-label="Flip board"
+              >
+                <ArrowsClockwise />
+              </button>
             </div>
-          )}
-          {room.status === "waiting" && (
-            <button
-              className="primary"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(location.href);
-                  notify("Link copied");
-                } catch {
-                  notify(location.href);
-                }
-              }}
-            >
-              <Copy />
-              Copy invite link
-            </button>
-          )}
-          <p role="status">
-            {message ||
-              (premove ? "Premove queued · right-click to cancel" : "")}
-          </p>
-          {playing &&
-            room.drawOfferFrom &&
-            player &&
-            (room.drawOfferFrom === role ? (
-              <p>Draw offered</p>
-            ) : (
-              <div className="flex gap-2">
-                <button className="primary" onClick={() => act("acceptDraw")}>
-                  Accept draw
-                </button>
-                <button className="sub" onClick={() => act("declineDraw")}>
-                  Decline
-                </button>
+            {room.lastEmote && Date.now() - room.lastEmote.at < 15_000 && (
+              <div className="bot-bubble" aria-live="polite">
+                <p>
+                  <strong>
+                    {room.lastEmote.from === "w"
+                      ? room.whiteName || "White"
+                      : room.blackName || "Black"}
+                    :
+                  </strong>{" "}
+                  {room.lastEmote.text}
+                </p>
               </div>
-            ))}
-          <div className="desktop-moves move-list friend-moves">
-            {room.pgn
-              .split("\n")
-              .filter((line) => !line.startsWith("["))
-              .join(" ")
-              .replace(/\*$/, "")}
-          </div>
-          {player && playing && (
-            <>
-              <div className="key-moments" aria-label="Quick emotes">
-                {["Good luck!", "Nice move!", "Oops!", "GG"].map((em) => (
+            )}
+            {room.status === "waiting" && (
+              <button
+                className="primary"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(location.href);
+                    notify("Link copied");
+                  } catch {
+                    notify(location.href);
+                  }
+                }}
+              >
+                <Copy />
+                Copy invite link
+              </button>
+            )}
+            <p role="status" hidden={!message && !premove}>
+              {message ||
+                (premove ? "Premove queued · right-click to cancel" : "")}
+            </p>
+            {playing &&
+              room.drawOfferFrom &&
+              player &&
+              (room.drawOfferFrom === role ? (
+                <p>Draw offered</p>
+              ) : (
+                <div className="flex gap-2">
+                  <button className="primary" onClick={() => act("acceptDraw")}>
+                    Accept draw
+                  </button>
+                  <button className="sub" onClick={() => act("declineDraw")}>
+                    Decline
+                  </button>
+                </div>
+              ))}
+            {chat ?? (room.status !== "waiting" && moveList)}
+            {player && playing && (
+              <>
+                <div className="key-moments" aria-label="Quick emotes">
+                  {["Good luck!", "Nice move!", "Oops!", "GG"].map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() =>
+                        void send({
+                          type: "action",
+                          action: "emote",
+                          emote: em,
+                        })
+                      }
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+                <div className="match-controls">
                   <button
-                    key={em}
-                    type="button"
-                    onClick={() =>
-                      void send({ type: "action", action: "emote", emote: em })
-                    }
+                    className="icon"
+                    aria-label="Resign"
+                    onClick={() => show("resign")}
                   >
-                    {em}
+                    <Flag />
                   </button>
-                ))}
-              </div>
-              <div className="match-controls">
-                <button
-                  className="icon"
-                  aria-label="Resign"
-                  onClick={() => show("resign")}
-                >
-                  <Flag />
-                </button>
-                <button
-                  className="icon"
-                  aria-label="Offer draw"
-                  disabled={!!room.drawOfferFrom}
-                  onClick={() => act("offerDraw")}
-                >
-                  <Handshake />
-                </button>
-                {room.whiteBaseMs > 0 && (
-                  <button className="sub" onClick={() => act("addTime")}>
-                    Give 15s
+                  <button
+                    className="icon"
+                    aria-label="Offer draw"
+                    disabled={!!room.drawOfferFrom}
+                    onClick={() => act("offerDraw")}
+                  >
+                    <Handshake />
                   </button>
-                )}
-              </div>
-            </>
-          )}
-        </aside>
+                  {room.whiteBaseMs > 0 && (
+                    <button className="sub" onClick={() => act("addTime")}>
+                      Give 15s
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </aside>
+        )}
       </main>
       {panel === "settings" && <Settings close={() => show("")} />}
       {panel === "resign" && (

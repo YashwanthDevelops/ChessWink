@@ -3,6 +3,29 @@ import { TACTICAL_PUZZLES, type TacticalPuzzle } from "./puzzles";
 
 const FILES = "abcdefgh";
 
+export function matchesPuzzleMove(
+  expected: TacticalPuzzle["solution"][number],
+  actual: { from: Square; to: Square; promotion?: string },
+) {
+  return (
+    expected.from === actual.from &&
+    expected.to === actual.to &&
+    (!expected.promotion || (actual.promotion ?? "q") === expected.promotion)
+  );
+}
+
+export function acceptsPuzzleMove(
+  expected: TacticalPuzzle["solution"][number],
+  actual: { from: Square; to: Square; promotion?: string },
+  theme: string,
+  endsInCheckmate: boolean,
+) {
+  return (
+    matchesPuzzleMove(expected, actual) ||
+    (theme.startsWith("Mate") && endsInCheckmate)
+  );
+}
+
 function flipSquareColor(sq: Square): Square {
   const rank = Number.parseInt(sq[1], 10);
   return `${sq[0]}${9 - rank}` as Square;
@@ -71,13 +94,74 @@ function validateVariant(
   }
 }
 
+function verifiedSolutionNote(
+  fen: string,
+  solution: TacticalPuzzle["solution"],
+  theme: string,
+): string {
+  const chess = new Chess(fen);
+  const san: string[] = [];
+  for (const step of solution) {
+    const move = chess.move(step);
+    if (!move) throw new Error(`Illegal puzzle solution in ${fen}`);
+    san.push(move.san);
+  }
+  return explainVerifiedLine(fen, san, theme);
+}
+
+export function explainVerifiedLine(
+  fen: string,
+  lineSan: string[],
+  theme: string,
+): string {
+  const chess = new Chess(fen);
+  let lastMove: ReturnType<typeof chess.move> | null = null;
+  for (const san of lineSan) {
+    const move = chess.move(san);
+    if (!move) throw new Error(`Illegal puzzle line in ${fen}: ${san}`);
+    lastMove = move;
+  }
+  if (theme.startsWith("Mate") && !chess.isCheckmate()) {
+    throw new Error(`Puzzle solution does not deliver mate in ${fen}`);
+  }
+  const sideToMove = chess.turn() === "w" ? "White" : "Black";
+  const finish = chess.isCheckmate()
+    ? "The final move delivers checkmate."
+    : chess.inCheck()
+      ? "The final move gives check."
+      : lastMove?.promotion
+        ? `The final move promotes to a ${lastMove.promotion}.`
+        : lastMove?.captured
+          ? `The line ends with the legal capture ${lastMove.san}.`
+          : `${sideToMove} has the move in the resulting position.`;
+  return `Solution: ${lineSan.join(" ")}. ${finish}`;
+}
+
+function generatedText(
+  fen: string,
+  solution: TacticalPuzzle["solution"],
+  theme: string,
+) {
+  const side = fen.split(" ")[1] === "b" ? "Black" : "White";
+  const first = solution[0];
+  if (!first) throw new Error(`Puzzle has no solution line in ${fen}`);
+  return {
+    prompt: `${side} to move · Find the strongest continuation`,
+    hintText: `The verified line moves from ${first.from} to ${first.to}. Inspect that piece and compare the resulting positions.`,
+    solvedNote: verifiedSolutionNote(fen, solution, theme),
+  };
+}
+
 /**
  * Generates an expanded, 100% legal dynamic puzzle pool (~110+ distinct tactics)
  * by applying color-inversion and horizontal-mirror symmetries to non-castling
  * tactical positions so users play both White and Black perspectives with fresh boards.
  */
 function buildDynamicPool(): TacticalPuzzle[] {
-  const pool: TacticalPuzzle[] = [...TACTICAL_PUZZLES];
+  const pool: TacticalPuzzle[] = TACTICAL_PUZZLES.map((puzzle) => ({
+    ...puzzle,
+    solvedNote: verifiedSolutionNote(puzzle.fen, puzzle.solution, puzzle.theme),
+  }));
 
   for (const base of TACTICAL_PUZZLES) {
     const hasCastling = base.fen.split(" ")[2] !== "-";
@@ -97,12 +181,7 @@ function buildDynamicPool(): TacticalPuzzle[] {
           fen: invFen,
           solution: invSol,
           rating: base.rating + 35,
-          prompt: base.prompt.replace("White to move", "Black to move"),
-          hintText: base.hintText
-            .replace(/\bBlack's\b/g, "White's")
-            .replace(/\bBlack\b/g, "White")
-            .replace(/\b8th rank\b/g, "1st rank")
-            .replace(/\b7th rank\b/g, "2nd rank"),
+          ...generatedText(invFen, invSol, base.theme),
         });
       }
     }
@@ -122,6 +201,7 @@ function buildDynamicPool(): TacticalPuzzle[] {
           fen: mirFen,
           solution: mirSol,
           rating: base.rating + 15,
+          ...generatedText(mirFen, mirSol, base.theme),
         });
       }
 
@@ -142,7 +222,7 @@ function buildDynamicPool(): TacticalPuzzle[] {
           fen: bothFen,
           solution: bothSol,
           rating: base.rating + 50,
-          prompt: base.prompt.replace("White to move", "Black to move"),
+          ...generatedText(bothFen, bothSol, base.theme),
         });
       }
     }

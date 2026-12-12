@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
 import {
   ArrowCounterClockwise,
@@ -30,12 +30,25 @@ export function EndgameDrills() {
   const [status, setStatus] = useState<"playing" | "won" | "draw" | "lost">(
     "playing",
   );
+  const [engineFailure, setEngineFailure] = useState<"hint" | "defender" | null>(null);
+  const [defenderRetry, setDefenderRetry] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const hintCancel = useRef<(() => void) | null>(null);
+  const hintRequest = useRef(0);
+
+  useEffect(
+    () => () => {
+      hintCancel.current?.();
+    },
+  []);
 
   const chess = useMemo(() => new Chess(fen), [fen]);
   const turn = chess.turn();
 
   const loadDrill = useCallback((nextIdx: number) => {
+    hintRequest.current += 1;
+    hintCancel.current?.();
+    hintCancel.current = null;
     const next = ENDGAME_DRILLS[nextIdx];
     setIdx(nextIdx);
     setFen(next.fen);
@@ -43,6 +56,7 @@ export function EndgameDrills() {
     setMovesCount(0);
     setHint(null);
     setAskingHint(false);
+    setEngineFailure(null);
     setStatus("playing");
     setAttempt((a) => a + 1);
   }, []);
@@ -57,6 +71,12 @@ export function EndgameDrills() {
         return;
       }
       if (!applied) return;
+
+      hintRequest.current += 1;
+      hintCancel.current?.();
+      hintCancel.current = null;
+      setAskingHint(false);
+      setEngineFailure(null);
 
       setFen(c.fen());
       setLastMove({ from: applied.from, to: applied.to });
@@ -86,7 +106,12 @@ export function EndgameDrills() {
 
   // Stockfish 19 defends Black live!
   useEffect(() => {
-    if (status !== "playing" || turn !== "b") return;
+    if (
+      status !== "playing" ||
+      turn !== "b" ||
+      engineFailure === "defender"
+    )
+      return;
     const defender = {
       ...BOT_ROSTER[BOT_ROSTER.length - 1],
       elo: drill.defenderElo,
@@ -98,29 +123,42 @@ export function EndgameDrills() {
         to: Square;
         promotion?: "q" | "r" | "b" | "n";
       }>(
-        { type: "bot", fen, bot: defender },
+        { type: "stockfish-bot", fen, bot: defender },
         (m) => {
           if (m) applyMove(m.from, m.to, m.promotion);
+          else setEngineFailure("defender");
         },
-        () => {},
+        () => setEngineFailure("defender"),
       );
     }, 360);
     return () => {
       window.clearTimeout(timer);
       cancel?.();
     };
-  }, [status, turn, fen, drill.defenderElo, applyMove]);
+  }, [status, turn, fen, drill.defenderElo, applyMove, engineFailure, defenderRetry]);
 
   function requestHint() {
     if (askingHint || status !== "playing" || turn !== "w") return;
+    const requestId = ++hintRequest.current;
+    const requestedFen = fen;
+    hintCancel.current?.();
+    setEngineFailure(null);
     setAskingHint(true);
-    engineJob<BoardArrow>(
+    hintCancel.current = engineJob<BoardArrow>(
       { type: "hint", fen },
       (mv) => {
+        if (requestId !== hintRequest.current || requestedFen !== fen) return;
+        hintCancel.current = null;
         setAskingHint(false);
         if (mv) setHint(mv);
+        else setEngineFailure("hint");
       },
-      () => setAskingHint(false),
+      () => {
+        if (requestId !== hintRequest.current) return;
+        hintCancel.current = null;
+        setAskingHint(false);
+        setEngineFailure("hint");
+      },
     );
   }
 
@@ -153,7 +191,11 @@ export function EndgameDrills() {
           </div>
           <h2>{drill.title}</h2>
           <p aria-live="polite">
-            {status === "won"
+            {engineFailure
+              ? engineFailure === "defender"
+                ? "Stockfish could not make a move. Your position is safe; retry the defender."
+                : "Stockfish could not calculate a hint. Your position is unchanged; try again."
+              : status === "won"
               ? `Checkmate in ${movesCount} moves! Clean endgame technique.`
               : status === "draw"
                 ? "Watch out for stalemate! Reset and try keeping the king one escape square until checkmate."
@@ -178,7 +220,11 @@ export function EndgameDrills() {
                 onClick={requestHint}
               >
                 <Lightbulb weight={hint ? "fill" : "regular"} />
-                {askingHint ? "Thinking…" : "Hint"}
+                {askingHint
+                  ? "Thinking…"
+                  : engineFailure === "hint"
+                    ? "Retry hint"
+                    : "Hint"}
               </button>
             ) : (
               <button
@@ -188,6 +234,18 @@ export function EndgameDrills() {
               >
                 Next drill
                 <ArrowRight />
+              </button>
+            )}
+            {engineFailure === "defender" && (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  setEngineFailure(null);
+                  setDefenderRetry((attempt) => attempt + 1);
+                }}
+              >
+                Retry Stockfish
               </button>
             )}
           </div>

@@ -1,6 +1,6 @@
 "use client";
 import { Chess, type Square } from "chess.js";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Lightbulb,
@@ -16,8 +16,14 @@ import {
   TACTICAL_PUZZLES,
   type TacticalPuzzle,
 } from "@/lib/puzzles";
-import { DYNAMIC_PUZZLE_POOL, pickAdaptivePuzzle } from "@/lib/puzzleEngine";
+import {
+  DYNAMIC_PUZZLE_POOL,
+  acceptsPuzzleMove,
+  explainVerifiedLine,
+  pickAdaptivePuzzle,
+} from "@/lib/puzzleEngine";
 import { useDesignStore } from "@/store/useDesignStore";
+import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider";
 import { soundEngine } from "@/lib/sound";
 import { dailyIndex } from "@/lib/game";
 
@@ -31,6 +37,8 @@ function formatClock(sec: number): string {
 
 export function Tactic({ home = false }: { home?: boolean }) {
   const s = useDesignStore();
+  const recordRushScore = useDesignStore((state) => state.recordRushScore);
+  const reducedMotion = useEffectiveReducedMotion();
   const [mode, setMode] = useState<PuzzleMode>("rated");
   const [theme, setTheme] = useState<string>("All");
   const seenRef = useRef<Set<string>>(new Set());
@@ -47,7 +55,10 @@ export function Tactic({ home = false }: { home?: boolean }) {
   const [fen, setFen] = useState(puzzle.fen);
   const [step, advance] = useState(0);
   const [message, setMessage] = useState("");
+  const [solvedNote, setSolvedNote] = useState(puzzle.solvedNote);
+  const [playedLine, setPlayedLine] = useState<string[]>([]);
   const [hint, setHint] = useState(false);
+  const [hintUsed, setHintUsed] = useState(false);
   const [hadMiss, setHadMiss] = useState(false);
   const [streak, setStreak] = useState(0);
   const [ratingDelta, setRatingDelta] = useState<number | null>(null);
@@ -59,26 +70,75 @@ export function Tactic({ home = false }: { home?: boolean }) {
   const [rushLives, setRushLives] = useState(3);
   const [rushSec, setRushSec] = useState(180);
   const [rushOver, setRushOver] = useState(false);
+  const [rushStarted, setRushStarted] = useState(false);
 
   const timer = useRef<number | undefined>(undefined);
+  const rushDeadline = useRef<number | null>(null);
+  const rushFinalized = useRef(false);
+  const rushScoreRef = useRef(0);
+  const rushEnabledRef = useRef(false);
+  const puzzleCompletedRef = useRef(false);
+  const boardFrameRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  // Puzzle Rush countdown clock
+  const finishRush = useCallback(
+    (score: number) => {
+      if (rushFinalized.current) return;
+      rushFinalized.current = true;
+      rushEnabledRef.current = false;
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      rushDeadline.current = null;
+      recordRushScore(score);
+      setRushOver(true);
+      setRushActive(false);
+      setRushStarted(false);
+      setRushSec(0);
+      setMessage(`Rush complete! Final score: ${score}.`);
+    },
+    [recordRushScore],
+  );
+
+  // Start the clock only when the Rush board is visible.
   useEffect(() => {
-    if (mode !== "rush" || !rushActive || rushOver) return;
-    const id = window.setInterval(() => {
-      setRushSec((prev) => {
-        if (prev <= 1) {
-          setRushOver(true);
-          setRushActive(false);
-          s.recordRushScore(rushScore);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    if (mode !== "rush" || !rushActive || rushStarted) return;
+    const board = boardFrameRef.current;
+    if (!board) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (
+          !entry.isIntersecting ||
+          entry.intersectionRatio < 1 ||
+          !rushEnabledRef.current ||
+          rushDeadline.current !== null
+        )
+          return;
+        rushDeadline.current = performance.now() + 180_000;
+        setRushStarted(true);
+      },
+      { threshold: 1 },
+    );
+    observer.observe(board);
+    return () => observer.disconnect();
+  }, [mode, rushActive, rushStarted]);
+
+  // Derive remaining time from a monotonic deadline so delayed ticks cannot extend Rush.
+  useEffect(() => {
+    if (mode !== "rush" || !rushActive || !rushStarted || rushOver) return;
+    const tick = () => {
+      const deadline = rushDeadline.current;
+      if (deadline === null) return;
+      const remaining = Math.max(
+        0,
+        Math.ceil((deadline - performance.now()) / 1000),
+      );
+      setRushSec(remaining);
+      if (remaining === 0) finishRush(rushScoreRef.current);
+    };
+    tick();
+    const id = window.setInterval(tick, 200);
     return () => window.clearInterval(id);
-  }, [mode, rushActive, rushOver, rushScore, s]);
+  }, [finishRush, mode, rushActive, rushOver, rushStarted]);
 
   const sideToMove = (puzzle.fen.split(" ")[1] === "b" ? "b" : "w") as
     "w" | "b";
@@ -92,9 +152,13 @@ export function Tactic({ home = false }: { home?: boolean }) {
       seenRef.current.add(next.id);
     }
     setPuzzle(next);
+    puzzleCompletedRef.current = false;
     setFen(next.fen);
+    setSolvedNote(next.solvedNote);
+    setPlayedLine([]);
     advance(0);
     setHint(false);
+    setHintUsed(false);
     setHadMiss(false);
     setRatingDelta(null);
     setMessage("");
@@ -123,15 +187,32 @@ export function Tactic({ home = false }: { home?: boolean }) {
     setRushLives(3);
     setRushSec(180);
     setRushOver(false);
+    setRushStarted(false);
+    rushDeadline.current = null;
+    rushFinalized.current = false;
+    rushScoreRef.current = 0;
+    rushEnabledRef.current = true;
     setRushActive(true);
     loadNext("All", 600);
+    window.requestAnimationFrame(() => {
+      boardFrameRef.current?.scrollIntoView({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "center",
+      });
+    });
   }
 
   function switchMode(nextMode: PuzzleMode) {
+    if (nextMode === mode) return;
     if (nextMode === "rush") {
       startRush();
       return;
     }
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    rushEnabledRef.current = false;
+    rushDeadline.current = null;
+    setRushStarted(false);
     setMode("rated");
     setRushActive(false);
     setRushOver(false);
@@ -144,24 +225,38 @@ export function Tactic({ home = false }: { home?: boolean }) {
   }
 
   function move(from: Square, to: Square, promotion?: string) {
-    if (mode === "rush" && rushOver) return;
+    if (puzzleCompletedRef.current || (mode === "rush" && rushOver)) return;
+    if (mode === "rush") {
+      const deadline = rushDeadline.current;
+      if (!rushStarted || deadline === null) return;
+      if (performance.now() >= deadline) {
+        finishRush(rushScoreRef.current);
+        return;
+      }
+    }
     const expected = puzzle.solution[step];
     if (!expected || step % 2) return;
     const c = new Chess(fen);
     const m = c.move({ from, to, promotion: promotion ?? "q" });
-    const mate = puzzle.theme.startsWith("Mate") && c.isCheckmate();
-
-    if (!mate && (expected.from !== from || expected.to !== to)) {
+    const checkmate = c.isCheckmate();
+    const acceptedMove = acceptsPuzzleMove(
+      expected,
+      {
+        from,
+        to,
+        promotion,
+      },
+      puzzle.theme,
+      checkmate,
+    );
+    if (!acceptedMove) {
       soundEngine.play("blunder");
       setStreak(0);
       if (mode === "rush" && rushActive) {
         const nextLives = rushLives - 1;
         setRushLives(nextLives);
         if (nextLives <= 0) {
-          setRushOver(true);
-          setRushActive(false);
-          s.recordRushScore(rushScore);
-          setMessage(`Rush complete! Final score: ${rushScore}.`);
+          finishRush(rushScoreRef.current);
         } else {
           setMessage(
             `Strike! ${nextLives} ${nextLives === 1 ? "life" : "lives"} left — try again.`,
@@ -169,9 +264,9 @@ export function Tactic({ home = false }: { home?: boolean }) {
         }
         return;
       }
-      if (!hadMiss && !home) {
-        const delta = s.recordPuzzleResult(puzzle.rating, false);
-        setRatingDelta(delta);
+      if (!hadMiss && !home && mode === "rated" && !hintUsed) {
+        const delta = s.recordPuzzleResult(puzzle.id, puzzle.rating, false);
+        if (delta !== 0) setRatingDelta(delta);
       }
       setHadMiss(true);
       setMessage("Not quite. " + puzzle.hintText);
@@ -181,27 +276,39 @@ export function Tactic({ home = false }: { home?: boolean }) {
     setHint(false);
     setMessage("");
     setFen(c.fen());
-    if (mate || step === puzzle.solution.length - 1) {
+    const nextPlayedLine = [...playedLine, m.san];
+    setPlayedLine(nextPlayedLine);
+    if (checkmate || step === puzzle.solution.length - 1) {
+      puzzleCompletedRef.current = true;
       advance(puzzle.solution.length);
+      setSolvedNote(
+        explainVerifiedLine(puzzle.fen, nextPlayedLine, puzzle.theme),
+      );
       s.solve(puzzle.id);
       soundEngine.play("brilliant");
 
       if (mode === "rush" && rushActive) {
         const nextScore = rushScore + 1;
+        rushScoreRef.current = nextScore;
         setRushScore(nextScore);
-        s.recordRushScore(nextScore);
         // Auto-advance immediately to escalating rating in Puzzle Rush!
         timer.current = window.setTimeout(() => {
+          timer.current = undefined;
+          const deadline = rushDeadline.current;
+          if (deadline === null || performance.now() >= deadline) {
+            finishRush(nextScore);
+            return;
+          }
           loadNext("All", Math.min(1550, 600 + nextScore * 55));
         }, 520);
         return;
       }
 
-      if (!hadMiss) {
-        setStreak((prev) => prev + 1);
-        if (!home) {
-          const delta = s.recordPuzzleResult(puzzle.rating, true);
+      if (!hadMiss && !hintUsed && !home && mode === "rated") {
+        const delta = s.recordPuzzleResult(puzzle.id, puzzle.rating, true);
+        if (delta !== 0) {
           setRatingDelta(delta);
+          setStreak((prev) => prev + 1);
         }
       }
       return;
@@ -210,7 +317,16 @@ export function Tactic({ home = false }: { home?: boolean }) {
     soundEngine.play(m.captured ? "capture" : "move");
     advance(step + 1);
     timer.current = window.setTimeout(() => {
+      timer.current = undefined;
+      if (mode === "rush") {
+        const deadline = rushDeadline.current;
+        if (deadline === null || performance.now() >= deadline) {
+          finishRush(rushScoreRef.current);
+          return;
+        }
+      }
       const reply = c.move(puzzle.solution[step + 1]);
+      setPlayedLine((previous) => [...previous, reply.san]);
       setFen(c.fen());
       advance(step + 2);
       soundEngine.play(reply.captured ? "capture" : "move");
@@ -229,7 +345,78 @@ export function Tactic({ home = false }: { home?: boolean }) {
 
   return (
     <div className="tactic-stage">
-      <div className="board-frame">
+      {!home && (
+        <div className="puzzle-controls-before-board">
+          <div
+            className="segments puzzle-mode-tabs"
+            role="group"
+            aria-label="Puzzle mode"
+          >
+            <button
+              type="button"
+              aria-pressed={mode === "rated"}
+              disabled={mode === "rated"}
+              onClick={() => switchMode("rated")}
+            >
+              Rated ({s.puzzleRating})
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "rush"}
+              disabled={mode === "rush"}
+              onClick={() => switchMode("rush")}
+            >
+              <Lightning weight="fill" />
+              Puzzle Rush
+            </button>
+          </div>
+          <span
+            className="puzzle-rating-status"
+            data-status={mode === "rush" || hintUsed ? "practice" : "rated"}
+            aria-live="polite"
+          >
+            {mode === "rush"
+              ? "Practice · no rating change"
+              : hintUsed
+                ? "Practice · hint used"
+                : "Rated · first attempt"}
+          </span>
+          {mode === "rush" && (
+            <div className="rush-hud">
+              <div>
+                <small>Time</small>
+                <strong>{formatClock(rushSec)}</strong>
+              </div>
+              <div>
+                <small>Score</small>
+                <strong>{rushScore}</strong>
+              </div>
+              <div>
+                <small>Lives</small>
+                <span
+                  className="rush-hearts"
+                  aria-label={`${rushLives} lives remaining`}
+                >
+                  {[0, 1, 2].map((i) => (
+                    <Heart
+                      key={i}
+                      weight="fill"
+                      color={i < rushLives ? "#ff5c72" : "#3a3a42"}
+                    />
+                  ))}
+                </span>
+              </div>
+              <div>
+                <small>Best</small>
+                <strong>
+                  <Trophy weight="fill" color="#f5b841" /> {s.puzzleRushBest}
+                </strong>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="board-frame" ref={boardFrameRef}>
         <TempoBoard
           key={attempt}
           fen={fen}
@@ -264,7 +451,7 @@ export function Tactic({ home = false }: { home?: boolean }) {
           <h2>{done ? "Nicely played!" : puzzle.title}</h2>
           <p aria-live="polite">
             {done
-              ? puzzle.solvedNote
+              ? solvedNote
               : message ||
                 (hint
                   ? puzzle.hintText
@@ -288,6 +475,10 @@ export function Tactic({ home = false }: { home?: boolean }) {
                 <Lightning weight="fill" />
                 Play Rush again (Score: {rushScore})
               </button>
+            ) : mode === "rush" && done ? (
+              <span className="muted" aria-live="polite">
+                Next puzzle loading…
+              </span>
             ) : done ? (
               <>
                 <button className="sub" onClick={() => loadPuzzle(puzzle)}>
@@ -299,13 +490,32 @@ export function Tactic({ home = false }: { home?: boolean }) {
                   <ArrowRight />
                 </button>
               </>
+            ) : mode === "rush" ? (
+              <p className="puzzle-rush-guidance">
+                Solve each line before the clock runs out. No skips or hints in
+                Rush.
+              </p>
             ) : (
               <>
                 <button
                   className="sub"
-                  disabled={!!(step % 2) || mode === "rush"}
+                  disabled={!!(step % 2)}
                   aria-pressed={hint}
-                  onClick={() => setHint(!hint)}
+                  onClick={() => {
+                    const next = !hint;
+                    setHint(next);
+                    if (next) {
+                      if (!hintUsed && !home && mode === "rated") {
+                        s.recordPuzzleResult(
+                          puzzle.id,
+                          puzzle.rating,
+                          false,
+                          true,
+                        );
+                      }
+                      setHintUsed(true);
+                    }
+                  }}
                 >
                   <Lightbulb weight={hint ? "fill" : "regular"} />
                   {hint ? "Hide hint" : "Hint"}
@@ -326,87 +536,35 @@ export function Tactic({ home = false }: { home?: boolean }) {
         </section>
         {home ? (
           <Progress />
-        ) : (
+        ) : mode !== "rush" ? (
           <section className="panel training">
-            <div className="segments" role="tablist" aria-label="Puzzle mode">
-              <button
-                type="button"
-                aria-pressed={mode === "rated"}
-                onClick={() => switchMode("rated")}
-              >
-                Rated ({s.puzzleRating})
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "rush"}
-                onClick={() => switchMode("rush")}
-              >
-                <Lightning weight="fill" />
-                Puzzle Rush
-              </button>
-            </div>
-
-            {mode === "rush" ? (
-              <div className="rush-hud">
-                <div>
-                  <small>Score</small>
-                  <strong>{rushScore}</strong>
-                </div>
-                <div>
-                  <small>Time</small>
-                  <strong>{formatClock(rushSec)}</strong>
-                </div>
-                <div>
-                  <small>Lives</small>
-                  <span
-                    className="rush-hearts"
-                    aria-label={`${rushLives} lives remaining`}
-                  >
-                    {[0, 1, 2].map((i) => (
-                      <Heart
-                        key={i}
-                        weight="fill"
-                        color={i < rushLives ? "#ff5c72" : "#3a3a42"}
-                      />
-                    ))}
-                  </span>
-                </div>
-                <div>
-                  <small>Best</small>
-                  <strong>
-                    <Trophy weight="fill" color="#f5b841" /> {s.puzzleRushBest}
-                  </strong>
-                </div>
+            <>
+              <div className="line">
+                <h3>Adaptive training</h3>
+                <span className="streak" title="Clean solve streak">
+                  <Fire weight="fill" />
+                  {streak} streak
+                </span>
               </div>
-            ) : (
-              <>
-                <div className="line">
-                  <h3>Adaptive training</h3>
-                  <span className="streak" title="Clean solve streak">
-                    <Fire weight="fill" />
-                    {streak} streak
-                  </span>
-                </div>
-                <div className="filters" role="group" aria-label="Puzzle theme">
-                  {PUZZLE_THEMES.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={theme === t}
-                      onClick={() => selectTheme(t)}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-                <p className="muted">
-                  {DYNAMIC_PUZZLE_POOL.length} dynamic White &amp; Black tactics
-                  · adapts to your {s.puzzleRating} puzzle rating.
-                </p>
-              </>
-            )}
+              <div className="filters" role="group" aria-label="Puzzle theme">
+                {PUZZLE_THEMES.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={theme === t}
+                    onClick={() => selectTheme(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <p className="muted">
+                {DYNAMIC_PUZZLE_POOL.length} dynamic White &amp; Black tactics ·
+                adapts to your {s.puzzleRating} puzzle rating.
+              </p>
+            </>
           </section>
-        )}
+        ) : null}
       </aside>
     </div>
   );

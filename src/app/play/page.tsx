@@ -23,6 +23,7 @@ import {
   Play,
   ChartLineUp,
 } from "@phosphor-icons/react";
+import { GameFinish, useMateReplay } from "@/components/play/GameFinish";
 import { TempoBoard, type BoardArrow } from "@/components/chess/TempoBoard";
 import { Sheet } from "@/components/ui/Sheet";
 import { Settings } from "@/components/shell/Settings";
@@ -32,6 +33,7 @@ import {
   SummaryReviewPanel,
   Timeline,
 } from "@/components/play/SummaryReviewPanel";
+import { ContextualTip } from "@/components/play/ContextualTip";
 import {
   useDesignStore,
   type Side,
@@ -42,7 +44,6 @@ import { BOT_ROSTER, MOVE_CLASSIFICATIONS } from "@/lib/tokens";
 import { computeMaterial, findHangingSquares } from "@/engine/chessEngine";
 import { engineJob, useReview } from "@/engine/client";
 import { computeHumanThinkMs, preloadMaia } from "@/engine/maiaBridge";
-import { useEngineStatus } from "@/engine/engineStatus";
 import { detectOpening } from "@/engine/reviewEngine";
 import {
   moodForEvent,
@@ -165,6 +166,7 @@ function Game({
   const s = useDesignStore(),
     save = s.saveCompletedGame,
     persist = s.setActive;
+  const [reviewing, setReviewing] = useState(false);
   const [ended, end] = useState<SavedGameRecord | null>(null),
     finished = useRef(false);
   const [panel, setPanel] = useState(""),
@@ -174,15 +176,11 @@ function Game({
   const [look, setLook] = useState<number | null>(null),
     [now, tick] = useState(Date.now),
     [failure, setFailure] = useState(false);
-  const engineStatus = useEngineStatus();
   const usedChatter = useRef<Set<string>>(new Set());
+  const maiaPreloaded = useRef(false);
   const [botLine, setBotLine] = useState<string>(() => bot.chatter.opening);
   const [botMood, setBotMood] = useState<BotMood>("idle");
 
-  // Preload Maia 3 neural net in the background when entering a bot game <= 1950
-  useEffect(() => {
-    if (bot.elo <= 1950) preloadMaia();
-  }, [bot.elo]);
   const chess = useMemo(() => {
     const c = new Chess();
     if (game.pgn) c.loadPgn(game.pgn);
@@ -192,6 +190,13 @@ function Game({
     count = moves.length,
     turn = chess.turn(),
     clock = game.clocks.at(-1)!;
+  useEffect(() => {
+    // Let the player make the first move before fetching Maia's model.
+    if (count > 0 && bot.elo <= 1950 && !maiaPreloaded.current) {
+      maiaPreloaded.current = true;
+      preloadMaia();
+    }
+  }, [bot.elo, count]);
   const view = look ?? count,
     last = moves[view - 1];
   const fen = last?.after ?? new Chess().fen();
@@ -240,6 +245,9 @@ function Game({
         fen: position.fen,
       };
       save(record);
+      setLook(null);
+      setHint(null);
+      setPremove(null);
       end(record);
       window.history.replaceState(
         null,
@@ -323,7 +331,11 @@ function Game({
               ? "Stalemate"
               : c.isThreefoldRepetition()
                 ? "Threefold repetition"
-                : "Draw",
+                : c.isInsufficientMaterial()
+                  ? "Insufficient material"
+                  : c.isDrawByFiftyMoves()
+                    ? "Fifty-move rule"
+                    : "Draw",
           next,
         );
       } else {
@@ -459,33 +471,39 @@ function Game({
       <Player
         side={color}
         bot={isBot ? bot : undefined}
-        mood={isBot ? (turn !== player ? "thinking" : botMood) : "idle"}
+        mood={
+          isBot && !ended ? (turn !== player ? "thinking" : botMood) : "idle"
+        }
         name={isBot ? bot.name : s.displayName}
         captured={
           color === "w" ? material.whiteCaptured : material.blackCaptured
         }
         advantage={score}
         time={timed ? remaining(clock, turn, now)[color] : undefined}
-        active={turn === color}
+        active={!ended && turn === color}
         inc={control.incSec}
         pulse={count >= 3 && moves.at(-1)?.color === color ? count : 0}
       />
     );
   }
-  if (ended)
+  const replay = useMateReplay(ended);
+  const finishActions = (
+    <>
+      <button
+        className="primary"
+        onClick={() => rematch(fresh(botId, tc, player, mode))}
+      >
+        <Play weight="fill" />
+        Rematch
+      </button>
+      <Link className="sub" href="/">
+        Home
+      </Link>
+    </>
+  );
+  if (ended && reviewing)
     return (
-      <SummaryReviewPanel game={ended}>
-        <button
-          className="primary"
-          onClick={() => rematch(fresh(botId, tc, player, mode))}
-        >
-          <Play weight="fill" />
-          Rematch
-        </button>
-        <Link className="sub" href="/">
-          Home
-        </Link>
-      </SummaryReviewPanel>
+      <SummaryReviewPanel game={ended}>{finishActions}</SummaryReviewPanel>
     );
   const status = live
     ? turn === player
@@ -494,25 +512,33 @@ function Game({
         ? "Thinking…"
         : bot.name + " is thinking…"
     : "Reviewing move " + view;
-  const note = lesson ? lesson.coachNote : "Play a move to get feedback.";
+  const note = lesson
+    ? lesson.coachNote
+    : count
+      ? `Analyzing ${moves[view - 1]?.san ?? moves.at(-1)?.san}…`
+      : "Play a move to get feedback.";
   return (
     <div className="match">
       <header className="match-head">
         <Link href="/" className="icon" aria-label="Back to home">
           <ArrowLeft />
         </Link>
-        <ModePicker
-          value={mode}
-          change={(v) => {
-            setHint(null);
-            ask(false);
-            setGame({
-              ...game,
-              mode: v,
-              coached: game.coached || v === "coach",
-            });
-          }}
-        />
+        {ended ? (
+          <strong>{control.label}</strong>
+        ) : (
+          <ModePicker
+            value={mode}
+            change={(v) => {
+              setHint(null);
+              ask(false);
+              setGame({
+                ...game,
+                mode: v,
+                coached: game.coached || v === "coach",
+              });
+            }}
+          />
+        )}
         <button
           className="icon"
           aria-label="Board settings"
@@ -530,7 +556,7 @@ function Game({
               if (!live) seek(count);
             }}
           >
-            {coach && (
+            {coach && !ended && (
               <div className="evaluation">
                 <i
                   style={{
@@ -540,20 +566,20 @@ function Game({
               </div>
             )}
             <TempoBoard
-              fen={fen}
+              fen={replay.before ?? fen}
               orientation={orientation}
-              interactive={live && turn === player}
+              interactive={!ended && live && turn === player}
               allowPremove={live && !ended && turn !== player}
               premove={premove}
               onPremove={setPremove}
-              threatSquares={threatSquares}
+              threatSquares={ended ? [] : threatSquares}
               allowedColor={player}
               showLegalDots={s.showLegalDots}
-              lastMove={last}
+              lastMove={replay.before ? null : last}
               arrows={hint ? [hint] : []}
               hintSquares={hint}
               moveBadge={
-                coach && current
+                coach && !ended && current
                   ? {
                       classification: current.classification,
                       square: current.to,
@@ -569,146 +595,159 @@ function Game({
           </div>
           {row(orientation)}
         </div>
-        <aside className="match-panel">
-          <div className="line status-line">
-            <strong aria-live="polite">{status}</strong>
-            <span title="Time control">{control.label}</span>
-            <button
-              className="icon"
-              aria-label="Flip board"
-              onClick={() => setFlip(!flip)}
-            >
-              <ArrowsClockwise />
-            </button>
-          </div>
-          {!live && (
-            <button className="primary w-full" onClick={() => seek(count)}>
-              <Play weight="fill" />
-              Return to live game
-            </button>
-          )}
-          {!s.zen && (
-            <div className="bot-bubble" aria-live="polite">
-              <p>{botLine}</p>
-              <small className="engine-pill">
-                {bot.elo <= 1950
-                  ? engineStatus.maia === "loading"
-                    ? engineStatus.maiaLabel
-                    : engineStatus.maia === "ready"
-                      ? "Maia 3 · Human Neural Net"
-                      : engineStatus.stockfishLabel
-                  : engineStatus.stockfishLabel}
-              </small>
+        {ended ? (
+          <GameFinish
+            game={ended}
+            san={last?.san}
+            replay={replay}
+            onReview={() => setReviewing(true)}
+          >
+            {finishActions}
+          </GameFinish>
+        ) : (
+          <aside className="match-panel">
+            <div className="line status-line">
+              <strong aria-live="polite">{status}</strong>
+              <span title="Time control">{control.label}</span>
+              <button
+                className="icon"
+                aria-label="Flip board"
+                onClick={() => setFlip(!flip)}
+              >
+                <ArrowsClockwise />
+              </button>
             </div>
-          )}
-          <div className="sr-only" aria-live="polite">
-            {last && (last.color === "w" ? "White " : "Black ") + last.san}{" "}
-            {chess.inCheck() ? "Check" : ""}
-          </div>
-          {failure && (
-            <button className="sub" onClick={() => setFailure(false)}>
-              Retry bot move
-            </button>
-          )}
-          {coach && (
-            <div className="coach-note" aria-live="polite">
-              {lesson && (
-                <strong>
-                  You played {lesson.san} ·{" "}
-                  {MOVE_CLASSIFICATIONS[lesson.classification].label}{" "}
-                </strong>
+            <div className="match-feedback">
+              {!live && (
+                <button className="primary w-full" onClick={() => seek(count)}>
+                  <Play weight="fill" />
+                  Return to live game
+                </button>
               )}
-              {failed ? "Analysis unavailable" : note}
-              {current && current.color !== player && (
-                <small className="block mt-1">
-                  {bot.name} replied with {current.san}
-                </small>
+              {coach && (
+                <ContextualTip
+                  storageKey="chesswink-coach-tip-v1"
+                  title="Learn one move at a time"
+                >
+                  Play a move to see what it changed. Tap a move in the list to
+                  compare the position with the engine’s suggestion.
+                </ContextualTip>
               )}
+              {!coach && !s.zen && s.botSpeech && (
+                <div className="bot-bubble" aria-live="polite">
+                  <p>{botLine}</p>
+                </div>
+              )}
+              <div className="sr-only" aria-live="polite">
+                {last && (last.color === "w" ? "White " : "Black ") + last.san}{" "}
+                {chess.inCheck() ? "Check" : ""}
+              </div>
+              {failure && (
+                <button className="sub" onClick={() => setFailure(false)}>
+                  Retry bot move
+                </button>
+              )}
+              {coach && (
+                <div className="coach-note" aria-live="polite">
+                  {lesson && (
+                    <strong>
+                      You played {lesson.san} ·{" "}
+                      {MOVE_CLASSIFICATIONS[lesson.classification].label}{" "}
+                    </strong>
+                  )}
+                  {failed ? "Analysis unavailable" : note}
+                  {current && current.color !== player && (
+                    <small className="block mt-1">
+                      {bot.name} replied with {current.san}
+                    </small>
+                  )}
+                </div>
+              )}
+              {coach && review && (
+                <div className="desktop-moves">
+                  <Timeline review={review} ply={view} select={seek} />
+                </div>
+              )}
+              <div className="move-list desktop-moves" ref={list}>
+                {!count ? (
+                  <p>White to move</p>
+                ) : (
+                  moves.map((m, i) => (
+                    <button
+                      key={i}
+                      aria-pressed={view === i + 1}
+                      onClick={() => seek(i + 1)}
+                    >
+                      {i % 2 === 0 && <small>{i / 2 + 1}.</small>}
+                      {m.san}
+                    </button>
+                  ))
+                )}
+              </div>
             </div>
-          )}
-          {coach && review && (
-            <div className="desktop-moves">
-              <Timeline review={review} ply={view} select={seek} />
+            <div className="match-controls">
+              <button
+                className="icon"
+                aria-label="Resign"
+                title="Resign"
+                onClick={() => setPanel("resign")}
+              >
+                <Flag />
+              </button>
+              <button
+                className="icon"
+                aria-label="End as draw"
+                title="End as draw"
+                onClick={() => setPanel("draw")}
+              >
+                <Handshake />
+              </button>
+              {coach && (
+                <>
+                  <button
+                    className="icon"
+                    disabled={undoAt < 0}
+                    aria-label="Undo"
+                    onClick={undo}
+                  >
+                    <ArrowCounterClockwise />
+                  </button>
+                  <button
+                    className="icon"
+                    disabled={turn !== player || !live || asking}
+                    aria-label="Hint"
+                    onClick={() => (hint ? setHint(null) : ask(true))}
+                  >
+                    <Lightbulb weight={hint ? "fill" : "regular"} />
+                  </button>
+                  <button
+                    className="icon mobile-analysis"
+                    aria-label="Analysis"
+                    onClick={() => setPanel("analysis")}
+                  >
+                    <ChartLineUp />
+                  </button>
+                </>
+              )}
+              <button
+                className="icon prev"
+                aria-label="Previous move"
+                disabled={view === 0}
+                onClick={() => seek(view - 1)}
+              >
+                <CaretLeft />
+              </button>
+              <button
+                className="icon"
+                aria-label="Next move"
+                disabled={live}
+                onClick={() => seek(view + 1)}
+              >
+                <CaretRight />
+              </button>
             </div>
-          )}
-          <div className="move-list desktop-moves" ref={list}>
-            {!count ? (
-              <p>White to move</p>
-            ) : (
-              moves.map((m, i) => (
-                <button
-                  key={i}
-                  aria-pressed={view === i + 1}
-                  onClick={() => seek(i + 1)}
-                >
-                  {i % 2 === 0 && <small>{i / 2 + 1}.</small>}
-                  {m.san}
-                </button>
-              ))
-            )}
-          </div>
-          <div className="match-controls">
-            <button
-              className="icon"
-              aria-label="Resign"
-              title="Resign"
-              onClick={() => setPanel("resign")}
-            >
-              <Flag />
-            </button>
-            <button
-              className="icon"
-              aria-label="End as draw"
-              title="End as draw"
-              onClick={() => setPanel("draw")}
-            >
-              <Handshake />
-            </button>
-            {coach && (
-              <>
-                <button
-                  className="icon"
-                  disabled={undoAt < 0}
-                  aria-label="Undo"
-                  onClick={undo}
-                >
-                  <ArrowCounterClockwise />
-                </button>
-                <button
-                  className="icon"
-                  disabled={turn !== player || !live || asking}
-                  aria-label="Hint"
-                  onClick={() => (hint ? setHint(null) : ask(true))}
-                >
-                  <Lightbulb weight={hint ? "fill" : "regular"} />
-                </button>
-                <button
-                  className="icon mobile-analysis"
-                  aria-label="Analysis"
-                  onClick={() => setPanel("analysis")}
-                >
-                  <ChartLineUp />
-                </button>
-              </>
-            )}
-            <button
-              className="icon prev"
-              aria-label="Previous move"
-              disabled={view === 0}
-              onClick={() => seek(view - 1)}
-            >
-              <CaretLeft />
-            </button>
-            <button
-              className="icon"
-              aria-label="Next move"
-              disabled={live}
-              onClick={() => seek(view + 1)}
-            >
-              <CaretRight />
-            </button>
-          </div>
-        </aside>
+          </aside>
+        )}
       </main>
       {panel === "settings" && <Settings close={close} />}
       {panel === "analysis" && (

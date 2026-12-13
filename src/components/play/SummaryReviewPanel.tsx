@@ -1054,7 +1054,7 @@ function Replay({
                       className="coach-btn-retry"
                       onClick={() => setBestLineStep(null)}
                     >
-                      Back to game
+                      Back
                     </button>
                   </div>
                 ) : (
@@ -1093,8 +1093,7 @@ function Replay({
                           onClick={startBestLine}
                         >
                           <Sparkle weight="fill" />
-                          Show best (
-                          {numberedBestLine[0]?.label ?? m.bestMoveSan})
+                          Show best
                         </button>
                       )}
                     {!retry && retryTarget && (
@@ -1110,7 +1109,12 @@ function Replay({
                     {m &&
                       m.color === game.playerColor &&
                       counts[m.classification] > 1 &&
-                      !retry && (
+                      !retry &&
+                      !(
+                        negative.includes(m.classification) &&
+                        m.bestLineSan &&
+                        m.bestLineSan.length > 0
+                      ) && (
                         <button
                           type="button"
                           className="coach-btn-retry"

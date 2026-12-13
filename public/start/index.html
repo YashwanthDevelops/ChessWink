@@ -28,44 +28,74 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        max-width: 300px;
+        max-width: 320px;
         width: 100%;
       }
-      .mark {
-        display: block;
-        width: 44px;
-        height: 44px;
+      .board-frame {
+        padding: 8px;
+        border-radius: 20px;
+        background: #212123;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow:
+          0 24px 64px rgba(0, 0, 0, 0.52),
+          inset 0 1px 0 rgba(255, 255, 255, 0.05);
       }
-      .track {
+      .board {
         position: relative;
-        width: 128px;
-        height: 3px;
-        margin-top: 24px;
+        display: grid;
+        width: clamp(168px, 44vw, 192px);
+        aspect-ratio: 1;
+        grid-template: repeat(4, 1fr) / repeat(4, 1fr);
         overflow: hidden;
-        border-radius: 999px;
-        background: #242429;
+        border-radius: 12px;
       }
-      .bar {
+      .board > span { position: relative; }
+      .light { background: #ebecd0; color: #739552; }
+      .dark { background: #739552; color: #ebecd0; }
+      .cr, .cf {
         position: absolute;
-        inset-block: 0;
-        left: 0;
-        width: 42%;
-        border-radius: 999px;
-        background: #6741ff;
-        animation: progress-slide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        font-style: normal;
+        font-size: 9px;
+        font-weight: 800;
+        line-height: 1;
+        opacity: 0.78;
+        user-select: none;
+        pointer-events: none;
       }
+      .cr { top: 3px; left: 4px; }
+      .cf { right: 4px; bottom: 3px; }
+      .hl {
+        position: absolute;
+        width: 25%;
+        height: 25%;
+        background: rgba(245, 246, 130, 0.46);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .hl-n { top: 25%; left: 50%; animation: hl-knight 4.8s ease-out infinite; }
+      .hl-b { top: 50%; left: 50%; animation: hl-bishop 4.8s ease-out infinite; }
+      .hl-r { top: 25%; left: 75%; animation: hl-rook 4.8s ease-out infinite; }
+      .piece {
+        position: absolute;
+        width: 25%;
+        height: 25%;
+        padding: 2.5%;
+        filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.24));
+        will-change: transform;
+        pointer-events: none;
+      }
+      .knight { top: 75%; left: 25%; animation: move-knight 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+      .bishop { top: 0; left: 0; animation: move-bishop 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+      .rook { top: 75%; left: 75%; animation: move-rook 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
       .status {
-        margin: 16px 0 0;
-        color: #8e8e9a;
+        margin: 18px 0 0;
+        color: #d4d4dc;
         font-size: 13px;
         font-weight: 500;
         line-height: 1.45;
       }
-      .status.is-error {
-        color: #d4d4dc;
-      }
       button {
-        margin-top: 16px;
+        margin-top: 14px;
         height: 36px;
         padding: 0 16px;
         border: 0;
@@ -83,26 +113,62 @@
       a { color: #9e8bff; text-decoration: none; font-size: 13px; }
       a:hover { text-decoration: underline; }
       [hidden] { display: none !important; }
-      @keyframes progress-slide {
-        0% { transform: translateX(-100%); }
-        100% { transform: translateX(340%); }
+      @keyframes move-knight {
+        0%, 4% { transform: translate(0, 0) scale(1); }
+        10% { transform: translate(50%, -112%) scale(1.08); }
+        16%, 72% { transform: translate(100%, -200%) scale(1); }
+        78% { transform: translate(50%, -112%) scale(1.06); }
+        84%, 100% { transform: translate(0, 0) scale(1); }
+      }
+      @keyframes move-bishop {
+        0%, 22% { transform: translate(0, 0) scale(1); }
+        34%, 58% { transform: translate(200%, 200%) scale(1); }
+        70%, 100% { transform: translate(0, 0) scale(1); }
+      }
+      @keyframes move-rook {
+        0%, 40% { transform: translate(0, 0) scale(1); }
+        52%, 82% { transform: translate(0, -200%) scale(1); }
+        94%, 100% { transform: translate(0, 0) scale(1); }
+      }
+      @keyframes hl-knight {
+        0%, 13% { opacity: 0; }
+        16%, 24% { opacity: 1; }
+        30%, 100% { opacity: 0; }
+      }
+      @keyframes hl-bishop {
+        0%, 31% { opacity: 0; }
+        34%, 42% { opacity: 1; }
+        48%, 100% { opacity: 0; }
+      }
+      @keyframes hl-rook {
+        0%, 49% { opacity: 0; }
+        52%, 60% { opacity: 1; }
+        66%, 100% { opacity: 0; }
       }
       @media (prefers-reduced-motion: reduce) {
-        .bar { animation: none; left: 29%; opacity: 0.72; }
+        .knight, .bishop, .rook, .hl-n, .hl-b, .hl-r { animation: none; }
+        .knight { transform: translate(100%, -200%); }
+        .hl-n { opacity: 0.7; }
       }
     </style>
   </head>
   <body>
     <main aria-busy="true" aria-label="Loading ChessWink">
-      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
-        <g transform="rotate(-7 20 20)">
-          <path fill="#6741ff" d="M12 2h17a11 11 0 0 1 11 11v15a11 11 0 0 1-11 11H4V13A11 11 0 0 1 12 2Z" />
-          <rect x="15" y="13" width="5" height="14" rx="2.5" fill="white" />
-          <rect x="23" y="19" width="10" height="5" rx="2.5" fill="white" transform="rotate(-12 28 21.5)" />
-        </g>
-      </svg>
-      <div id="track" class="track" aria-hidden="true"><span class="bar"></span></div>
-      <p id="status" class="status" role="status" aria-live="polite">Waking server…</p>
+      <div id="track" class="board-frame" aria-hidden="true">
+        <div class="board">
+          <span class="light"><em class="cr">4</em></span><span class="dark"></span><span class="light"></span><span class="dark"></span>
+          <span class="dark"><em class="cr">3</em></span><span class="light"></span><span class="dark"></span><span class="light"></span>
+          <span class="light"><em class="cr">2</em></span><span class="dark"></span><span class="light"></span><span class="dark"></span>
+          <span class="dark"><em class="cr">1</em><em class="cf">a</em></span><span class="light"><em class="cf">b</em></span><span class="dark"><em class="cf">c</em></span><span class="light"><em class="cf">d</em></span>
+          <span class="hl hl-n"></span>
+          <span class="hl hl-b"></span>
+          <span class="hl hl-r"></span>
+          <svg class="piece knight" viewBox="0 0 48 48"><g fill="#fff" stroke="#282633" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="M10 40v-4c0-5 6-7 11-10l3-6-9 6-6-1-2-5 9-9V5l6 4 4-3 1 4c10 4 12 12 11 24l2 6z"/><path d="M16 16l3-1" stroke-width="2.2"/><path d="M29 15q6 6 5 16M11 35h27" fill="none" stroke="#302f3b" stroke-width="1.6"/></g></svg>
+          <svg class="piece bishop" viewBox="0 0 48 48"><g fill="#373543" stroke="#16151e" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="M10 40v-4l8-4 1-5c-4-2-6-6-4-10 1-3 5-7 9-11l4 5-6 9 9-6c5 6 2 11-2 13l1 5 8 4v4z" stroke="#fff" opacity=".32" stroke-width="3.8"/><path d="M10 40v-4l8-4 1-5c-4-2-6-6-4-10 1-3 5-7 9-11l4 5-6 9 9-6c5 6 2 11-2 13l1 5 8 4v4z"/><path d="M19 28h10M18 32h12" fill="none" stroke="#16151e" stroke-width="1.6"/></g></svg>
+          <svg class="piece rook" viewBox="0 0 48 48"><g fill="#fff" stroke="#282633" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="M10 8h7v6h4V8h6v6h4V8h7v11l-5 4 1 10 4 3v4H10v-4l4-3 1-10-5-4z"/><path d="M15 23h18M14 33h20" fill="none" stroke="#302f3b" stroke-width="1.6"/></g></svg>
+        </div>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite" hidden></p>
       <button id="retry" type="button" hidden>Try again</button>
       <noscript>
         <p class="status">Enable JavaScript to continue.</p>
@@ -126,7 +192,7 @@
           root.setAttribute("aria-busy", "false");
           track.hidden = true;
           status.textContent = message;
-          status.classList.add("is-error");
+          status.hidden = false;
           retry.textContent = actionLabel;
           retry.dataset.continue = isContinue ? "true" : "false";
           retry.hidden = false;
@@ -148,10 +214,10 @@
           isChecking = true;
           retry.hidden = true;
           retry.dataset.continue = "false";
+          status.hidden = true;
+          status.textContent = "";
           track.hidden = false;
           root.setAttribute("aria-busy", "true");
-          status.classList.remove("is-error");
-          status.textContent = "Waking server…";
           const started = Date.now();
           try {
             while (Date.now() - started < 90000) {
@@ -172,7 +238,6 @@
               } catch {}
               clearTimeout(timer);
               if (Date.now() - started >= 90000) break;
-              status.textContent = "Still starting up…";
               await new Promise((resolve) => setTimeout(resolve, 2400));
             }
             setFailed("ChessWink is taking longer than expected.");

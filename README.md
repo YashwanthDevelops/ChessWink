@@ -9,13 +9,24 @@
 Play chess against human-like Maia 3 and Stockfish 19 bots or friends, train rated tactics and endgames, and review every move for free with no account required.
 
 <p>
-  <a href="https://chesswink.onrender.com">Live App</a> ·
+  <a href="https://chesswink.onrender.com"><strong>Live App</strong></a> ·
   <a href="#capabilities">Capabilities</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#deployment">Deployment</a> ·
   <a href="#android-app">Android App</a> ·
   <a href="./design.md">Design System</a>
+</p>
+
+<p>
+  <a href="https://chesswink.onrender.com">
+    <img src="https://img.shields.io/badge/Live%20Demo-chesswink.onrender.com-6741FF?style=for-the-badge&logo=render&logoColor=white" alt="Live Demo" />
+  </a>
+  <img src="https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" />
+  <img src="https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Stockfish-19%20WASM-23D77B?style=for-the-badge" alt="Stockfish 19 WASM" />
+  <img src="https://img.shields.io/badge/Maia%203-ONNX%20Neural%20Net-8E7BFF?style=for-the-badge" alt="Maia 3 ONNX" />
 </p>
 
 </div>
@@ -71,12 +82,23 @@ flowchart LR
 | **Master Bot (`2250 ELO`)** | **Stockfish 19 Lite WASM** (`UCI_LimitStrength`) | Calibrated `UCI_Elo` with realistic think-time pacing. |
 | **Game Review, Hints & Endgames** | **Stockfish 19 Lite WASM** (`MultiPV 2`, `Threads 2–4`) | Depth 12–15 multi-threaded evaluation cached in IndexedDB. Automatically falls back to single-threaded WASM when cross-origin isolation is unavailable. |
 
-### Technology Stack
+## Tech Stack
 
-- **Frontend:** Next.js 15, React 19, TypeScript 5.8, Tailwind CSS v4, Motion, Zustand
-- **Chess & AI:** `chess.js`, `maia3-js`, ONNX Runtime Web, Stockfish 19 WASM
-- **Multiplayer Backend:** Next.js Route Handlers, Server-Sent Events, Node 22 built-in `node:sqlite` (WAL mode)
-- **Mobile & Packaging:** Capacitor 9 (Android), Docker (Node 22 Alpine), Render Blueprint
+<p>
+  <img src="https://img.shields.io/badge/Next.js_15-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js" />
+  <img src="https://img.shields.io/badge/React_19-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React" />
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS_v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
+  <img src="https://img.shields.io/badge/Motion-0055FF?style=flat-square&logo=framer&logoColor=white" alt="Motion" />
+  <img src="https://img.shields.io/badge/Zustand-443E38?style=flat-square&logo=zustand&logoColor=white" alt="Zustand" />
+  <img src="https://img.shields.io/badge/chess.js-739552?style=flat-square" alt="chess.js" />
+  <img src="https://img.shields.io/badge/maia3--js-6741FF?style=flat-square" alt="maia3-js" />
+  <img src="https://img.shields.io/badge/ONNX_Runtime_Web-005CED?style=flat-square&logo=onnx&logoColor=white" alt="ONNX Runtime Web" />
+  <img src="https://img.shields.io/badge/Stockfish_19-17D674?style=flat-square" alt="Stockfish 19" />
+  <img src="https://img.shields.io/badge/Capacitor_9-119EFF?style=flat-square&logo=capacitor&logoColor=white" alt="Capacitor 9" />
+  <img src="https://img.shields.io/badge/Node_22_SQLite-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node 22 SQLite" />
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
+</p>
 
 ---
 

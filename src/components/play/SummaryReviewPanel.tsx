@@ -22,7 +22,12 @@ import { useReview } from "@/engine/client";
 import { cachedReview } from "@/engine/cache";
 import {
   estimateGameRating,
-  classifyMovePhase,
+  canRetry,
+  findLesson,
+  MIN_DECISIONS,
+  negative,
+  resolveRetryMove,
+  retryVerdict,
   type FullGameReview,
   type AnalyzedMove,
 } from "@/engine/reviewEngine";
@@ -42,7 +47,6 @@ import { ClassificationIcon } from "@/components/ui/ClassificationIcon";
 import { useEngineStatus } from "@/engine/engineStatus";
 
 const classes = Object.keys(quality) as MoveClassification[];
-const negative = ["mistake", "blunder", "miss", "inaccuracy"];
 function label(m: AnalyzedMove) {
   return m.moveNumber + (m.color === "w" ? ". " : "… ") + m.san;
 }
@@ -50,18 +54,6 @@ function formatEval(pawns: number): string {
   if (Math.abs(pawns) >= 80) return pawns > 0 ? "+M" : "-M";
   if (Math.abs(pawns) < 0.05) return "0.0";
   return (pawns > 0 ? "+" : "") + pawns.toFixed(1);
-}
-
-function decisionAccuracy(list: AnalyzedMove[]): number | null {
-  if (!list.length) return null;
-  const points = list.map((move) =>
-    Math.max(
-      0,
-      Math.min(100, 103.1668 * Math.exp(-0.04354 * move.winProbLoss) - 3.1669),
-    ),
-  );
-  const mean = points.reduce((sum, value) => sum + value, 0) / points.length;
-  return Number(Math.max(18, Math.min(99.5, mean)).toFixed(1));
 }
 
 export function Timeline({
@@ -202,13 +194,11 @@ export function Timeline({
 export function SummaryReviewPanel({
   game,
   children,
-  initialPly,
-  startRetry = false,
+  retryPly,
 }: {
   game: SavedGameRecord;
   children?: ReactNode;
-  initialPly?: number;
-  startRetry?: boolean;
+  retryPly?: number;
 }) {
   const [cached, setCached] = useState<FullGameReview | null | undefined>(
     undefined,
@@ -233,10 +223,14 @@ export function SummaryReviewPanel({
     if (review && !cached) void cachedReview(game.id, review).catch(() => {});
   }, [game.id, review, cached]);
   if (!review) {
-    const pct =
-      progress && progress.total > 0
-        ? Math.min(100, Math.round((progress.done / progress.total) * 100))
-        : 18;
+    const currentProgress =
+      progress && progress.total > 0 ? progress : undefined;
+    const pct = currentProgress
+      ? Math.min(
+          100,
+          Math.round((currentProgress.done / currentProgress.total) * 100),
+        )
+      : 0;
     const isEmpty = !game.pgn.trim();
     return (
       <div className="analysis-overlay">
@@ -264,12 +258,19 @@ export function SummaryReviewPanel({
               ? "Play at least one move to unlock Stockfish 19 Game Review."
               : failed
                 ? "Stockfish could not analyze this game. Try again from Games."
-                : progress && progress.total > 0
-                  ? `Stockfish 19 · Evaluating move ${progress.done} of ${progress.total}`
+                : currentProgress
+                  ? `Stockfish 19 · Analyzed ${currentProgress.done} of ${currentProgress.total} moves`
                   : "Starting Stockfish 19 engine…"}
           </p>
-          {!isEmpty && !failed && (
-            <div className="analysis-bar">
+          {!isEmpty && !failed && currentProgress && (
+            <div
+              className="analysis-bar"
+              role="progressbar"
+              aria-label="Game analysis progress"
+              aria-valuemin={0}
+              aria-valuemax={currentProgress.total}
+              aria-valuenow={currentProgress.done}
+            >
               <i style={{ width: `${pct}%` }} />
             </div>
           )}
@@ -284,12 +285,7 @@ export function SummaryReviewPanel({
     );
   }
   return (
-    <Replay
-      game={game}
-      review={review}
-      initialPly={initialPly}
-      startRetry={startRetry}
-    >
+    <Replay game={game} review={review} retryPly={retryPly}>
       {children}
     </Replay>
   );
@@ -298,35 +294,34 @@ function Replay({
   game,
   review,
   children,
-  initialPly,
-  startRetry,
+  retryPly,
 }: {
   game: SavedGameRecord;
   review: FullGameReview;
   children?: ReactNode;
-  initialPly?: number;
-  startRetry: boolean;
+  retryPly?: number;
 }) {
   const s = useDesignStore(),
     reduced = useEffectiveReducedMotion();
   const { moves } = review,
     n = moves.length,
     white = game.playerColor === "w";
-  const [expanded, expand] = useState(startRetry);
-  const [ply, setPly] = useState(() =>
-      initialPly === undefined ? n : Math.max(0, Math.min(n, initialPly)),
-    ),
+  const initialRetry = resolveRetryMove(moves, retryPly, game.playerColor);
+  const [expanded, expand] = useState(Boolean(initialRetry));
+  const [ply, setPly] = useState(() => (initialRetry ? initialRetry.ply : n)),
     [presentingPly, setPresentingPly] = useState<number | null>(null),
     [autoPlay, setAutoPlay] = useState(false),
     [flip, setFlip] = useState(false),
-    [retry, setRetry] = useState(startRetry),
+    [retry, setRetry] = useState(Boolean(initialRetry)),
     [solution, setSolution] = useState<{
       after: string;
       from: Square;
       to: Square;
       san: string;
+      verdict: "best" | "good";
     } | null>(null),
     [feedback, setFeedback] = useState(""),
+    [hintShown, setHintShown] = useState(false),
     [details, setDetails] = useState(""),
     [spot, setSpot] = useState(false),
     [fx, setFx] = useState(0),
@@ -334,41 +329,47 @@ function Replay({
     [copied, setCopied] = useState<"" | "pgn" | "fen">("");
   const m = moves[ply - 1],
     mine = moves.filter((x) => x.color === game.playerColor);
-  const bookMoveCount = moves.filter(
-    (move) => move.classification === "book",
-  ).length;
-  const estimateNote =
-    bookMoveCount === moves.length
-      ? `${bookMoveCount} book moves. Play a longer game for an estimate.`
-      : "Play 8 non-book moves for a useful accuracy and game rating estimate.";
-  const whiteDecisions = moves.filter(
-      (move) => move.color === "w" && move.classification !== "book",
-    ),
-    blackDecisions = moves.filter(
-      (move) => move.color === "b" && move.classification !== "book",
-    ),
-    myDecisions = game.playerColor === "w" ? whiteDecisions : blackDecisions,
-    whiteAccuracy = decisionAccuracy(whiteDecisions),
-    blackAccuracy = decisionAccuracy(blackDecisions),
-    myAccuracy = decisionAccuracy(myDecisions),
-    whiteCanEstimate = whiteDecisions.length >= 8,
-    blackCanEstimate = blackDecisions.length >= 8,
-    canEstimate = myDecisions.length >= 8;
-  const error = mine.find(
-    (x) => negative.includes(x.classification) && x.bestMoveSan,
-  );
-  const highlight =
-    error ??
-    mine.find((x) => ["brilliant", "great"].includes(x.classification)) ??
-    mine.at(-1);
+  const whiteAccuracy = review.whiteAccuracy,
+    blackAccuracy = review.blackAccuracy,
+    myAccuracy = white ? whiteAccuracy : blackAccuracy,
+    myDecisions = white ? review.whiteDecisions : review.blackDecisions,
+    whiteCanEstimate = whiteAccuracy !== null,
+    blackCanEstimate = blackAccuracy !== null,
+    canEstimate = myDecisions >= MIN_DECISIONS && myAccuracy !== null;
+  const lessonMove = findLesson(moves, game.playerColor);
+  const error =
+    lessonMove && canRetry(lessonMove, game.playerColor)
+      ? lessonMove
+      : undefined;
+  const retryTarget = canRetry(m, game.playerColor) ? m : error;
+  const lessonText = lessonMove
+    ? canRetry(lessonMove, game.playerColor)
+      ? lessonMove.bestMoveSan?.endsWith("#")
+        ? `You played ${label(lessonMove)}. Can you find the forced mate?`
+        : `You played ${label(lessonMove)}. What else could you try?`
+      : `${label(lessonMove)} · ${lessonMove.coachNote}`
+    : undefined;
   const setLesson = s.setLesson;
   useEffect(() => {
+    const structuredRetryPly =
+      lessonMove && canRetry(lessonMove, game.playerColor)
+        ? lessonMove.ply
+        : undefined;
     if (
-      highlight &&
-      game.lesson !== label(highlight) + " · " + highlight.coachNote
+      lessonMove &&
+      lessonText &&
+      (game.lesson !== lessonText || game.retryPly !== structuredRetryPly)
     )
-      setLesson(game.id, label(highlight) + " · " + highlight.coachNote);
-  }, [highlight, game.lesson, game.id, setLesson]);
+      setLesson(game.id, lessonText, structuredRetryPly);
+  }, [
+    lessonMove,
+    lessonText,
+    game.lesson,
+    game.retryPly,
+    game.id,
+    game.playerColor,
+    setLesson,
+  ]);
   const replayTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(replayTimer.current), []);
   useEffect(() => {
@@ -427,29 +428,19 @@ function Replay({
     select(ply >= n ? 0 : ply);
     setAutoPlay(true);
   }
-  const whitePhases = {
-    opening: decisionAccuracy(
-      whiteDecisions.filter((move) => classifyMovePhase(move) === "opening"),
-    ),
-    middlegame: decisionAccuracy(
-      whiteDecisions.filter((move) => classifyMovePhase(move) === "middlegame"),
-    ),
-    endgame: decisionAccuracy(
-      whiteDecisions.filter((move) => classifyMovePhase(move) === "endgame"),
-    ),
-  };
-  const blackPhases = {
-    opening: decisionAccuracy(
-      blackDecisions.filter((move) => classifyMovePhase(move) === "opening"),
-    ),
-    middlegame: decisionAccuracy(
-      blackDecisions.filter((move) => classifyMovePhase(move) === "middlegame"),
-    ),
-    endgame: decisionAccuracy(
-      blackDecisions.filter((move) => classifyMovePhase(move) === "endgame"),
-    ),
-  };
+  const whitePhases = review.whitePhases;
+  const blackPhases = review.blackPhases;
   const counts = white ? review.whiteCounts : review.blackCounts;
+  const whiteDisplayName = white
+    ? s.displayName || "You"
+    : game.opponentName === "Imported game"
+      ? "White"
+      : game.opponentName;
+  const blackDisplayName = !white
+    ? s.displayName || "You"
+    : game.opponentName === "Imported game"
+      ? "Black"
+      : game.opponentName;
   const orientation = flip ? (white ? "b" : "w") : game.playerColor;
   useEffect(() => {
     if (retry || expanded) window.scrollTo(0, 0);
@@ -498,6 +489,28 @@ function Replay({
     }, 240);
   }
 
+  function startRetry(move: AnalyzedMove | undefined = retryTarget) {
+    if (!move || !canRetry(move, game.playerColor)) return;
+    setAutoPlay(false);
+    clearTimeout(replayTimer.current);
+    setPresentingPly(null);
+    expand(true);
+    setPly(move.ply);
+    setRetry(true);
+    setSpot(false);
+    setBestLineStep(null);
+    setSolution(null);
+    setFeedback("");
+    setHintShown(false);
+  }
+
+  function exitRetry() {
+    setRetry(false);
+    setSolution(null);
+    setFeedback("");
+    setHintShown(false);
+  }
+
   const boardPly = presentingPly ?? ply;
   const boardMove = moves[boardPly - 1];
   const suggestion = Boolean(
@@ -515,7 +528,7 @@ function Replay({
         },
       ];
     }
-    if (retry && feedback.startsWith("Try again") && suggestion && m) {
+    if (retry && hintShown && suggestion && m && !solution) {
       return [
         {
           from: m.bestMoveFrom!,
@@ -555,7 +568,7 @@ function Replay({
       return out;
     }
     return [];
-  }, [bestLinePreview, retry, feedback, suggestion, m, boardMove]);
+  }, [bestLinePreview, retry, hintShown, suggestion, m, boardMove, solution]);
 
   const moveBanner = useMemo(() => {
     if (!boardMove || retry || bestLinePreview) return undefined;
@@ -623,17 +636,27 @@ function Replay({
     ? bestLinePreview.fen
     : retry
       ? (solution?.after ?? m?.fenBefore ?? new Chess().fen())
-      : (boardMove?.fenAfter ?? new Chess().fen());
+      : (boardMove?.fenAfter ?? moves[0]?.fenBefore ?? new Chess().fen());
   const result =
-    game.result === "win"
-      ? "You won"
-      : game.result === "loss"
-        ? game.opponentName && game.opponentName !== "Guest"
-          ? game.opponentName + " won"
-          : (game.playerColor === "w" ? "Black" : "White") + " won"
-        : "Draw";
+    game.result === "unfinished"
+      ? "Game in progress"
+      : game.result === "win"
+        ? "You won"
+        : game.result === "loss"
+          ? game.mode !== "import" &&
+            game.opponentName &&
+            game.opponentName !== "Guest"
+            ? game.opponentName + " won"
+            : (game.playerColor === "w" ? "Black" : "White") + " won"
+          : "Draw";
   const kings = useMemo(() => {
-    if (ply !== n || retry || bestLinePreview || game.result === "draw")
+    if (
+      game.result === "unfinished" ||
+      ply !== n ||
+      retry ||
+      bestLinePreview ||
+      game.result === "draw"
+    )
       return null;
     const board = new Chess(fen).board().flat();
     const winner = game.result === "win" ? game.playerColor : white ? "b" : "w";
@@ -652,6 +675,7 @@ function Replay({
     clearTimeout(replayTimer.current);
     setPresentingPly(null);
     setRetry(false);
+    setHintShown(false);
     setBestLineStep(null);
     setSolution(null);
     setFeedback("");
@@ -699,37 +723,45 @@ function Replay({
       promotion: promotion ?? "q",
     });
     if (!choice) return;
-    const correct = choice.san === m.bestMoveSan || choice.san.endsWith("#");
-    if (correct) {
-      setSolution(choice);
+    const verdict = retryVerdict(m, choice.san);
+    if (verdict) {
+      setSolution({ ...choice, verdict });
       setFx((k) => k + 1);
+      setHintShown(false);
     }
     setFeedback(
-      correct
-        ? "Correct! " + choice.san + " improves the position."
-        : "Try again. Look for " + m.bestMoveSan + ".",
+      choice.san.endsWith("#")
+        ? "Checkmate! You found the winning finish."
+        : verdict === "best"
+          ? "Best move. You found the engine’s top choice."
+          : verdict === "good"
+            ? "Good alternative. This keeps the position strong."
+            : "Not quite. Try another move, or ask for a hint.",
     );
-    soundEngine.play(correct ? "best" : "click");
+    soundEngine.play(verdict ? "best" : "click");
   }
   const explanation = m ? quality[m.classification] : null;
-  const target = m?.color === game.playerColor && suggestion ? m : error;
   const engineStatus = useEngineStatus();
   const opponentElo = game.botId
     ? BOT_ROSTER.find((b) => b.id === game.botId)?.elo
     : undefined;
   const estRating =
-    canEstimate && myAccuracy !== null
+    game.result !== "unfinished" && canEstimate && myAccuracy !== null
       ? estimateGameRating({
           accuracy: myAccuracy,
           counts,
-          moveCount: myDecisions.length,
+          moveCount: myDecisions,
           opponentElo,
           result: game.result,
         })
       : null;
   return (
     <div
-      className={"match review" + (expanded ? " replaying" : "")}
+      className={
+        "match review" +
+        (expanded ? " replaying" : "") +
+        (retry ? " retrying" : "")
+      }
       style={{ overflowAnchor: "none" }}
     >
       <header className="match-head">
@@ -739,9 +771,11 @@ function Replay({
         <div>
           <strong>{result}</strong>
           <small>
-            {game.termination.toLowerCase() === result.toLowerCase()
-              ? "vs " + game.opponentName
-              : game.termination}
+            {game.result === "unfinished"
+              ? game.termination
+              : game.termination.toLowerCase() === result.toLowerCase()
+                ? "vs " + game.opponentName
+                : game.termination}
           </small>
         </div>
         <button
@@ -774,9 +808,10 @@ function Replay({
                 solution
                   ? {
                       square: solution.to,
-                      classification: "best",
+                      classification:
+                        solution.verdict === "best" ? "best" : "good",
                       fxKey: fx,
-                      banner: "BEST!",
+                      banner: solution.verdict === "best" ? "BEST!" : "GOOD!",
                     }
                   : !retry && !bestLinePreview && boardMove
                     ? {
@@ -825,51 +860,49 @@ function Replay({
               </div>
             )}
           </div>
-          <div className="transport">
-            <strong aria-live="polite">
-              {retry
-                ? (solution?.san ?? "Find a better move")
-                : m
-                  ? label(m)
-                  : "Starting position"}
-            </strong>
-            <button
-              aria-label="Previous move"
-              className="icon"
-              disabled={!ply}
-              onClick={() => {
-                setAutoPlay(false);
-                select(ply - 1);
-              }}
-            >
-              <CaretLeft />
-            </button>
-            <button
-              className="icon"
-              aria-label={
-                autoPlay
-                  ? "Pause walkthrough"
-                  : ply >= n || !ply
-                    ? "Play walkthrough from start"
-                    : "Resume walkthrough"
-              }
-              disabled={!n}
-              onClick={toggleWalkthrough}
-            >
-              {autoPlay ? <Pause weight="fill" /> : <Play weight="fill" />}
-            </button>
-            <button
-              aria-label="Next move"
-              className="icon"
-              disabled={ply === n}
-              onClick={() => {
-                setAutoPlay(false);
-                select(ply + 1, true);
-              }}
-            >
-              <CaretRight />
-            </button>
-          </div>
+          {!retry && (
+            <div className="transport">
+              <strong aria-live="polite">
+                {m ? label(m) : "Starting position"}
+              </strong>
+              <button
+                aria-label="Previous move"
+                className="icon"
+                disabled={!ply}
+                onClick={() => {
+                  setAutoPlay(false);
+                  select(ply - 1);
+                }}
+              >
+                <CaretLeft />
+              </button>
+              <button
+                className="icon"
+                aria-label={
+                  autoPlay
+                    ? "Pause walkthrough"
+                    : ply >= n || !ply
+                      ? "Play walkthrough from start"
+                      : "Resume walkthrough"
+                }
+                disabled={!n}
+                onClick={toggleWalkthrough}
+              >
+                {autoPlay ? <Pause weight="fill" /> : <Play weight="fill" />}
+              </button>
+              <button
+                aria-label="Next move"
+                className="icon"
+                disabled={ply === n}
+                onClick={() => {
+                  setAutoPlay(false);
+                  select(ply + 1, true);
+                }}
+              >
+                <CaretRight />
+              </button>
+            </div>
+          )}
         </section>
         <aside className="match-panel">
           <div className="review-summary">
@@ -897,48 +930,54 @@ function Replay({
                 </button>
               </div>
             </div>
-            <Timeline review={review} ply={ply} select={select} />
-            <div className="accuracy-compare">
-              <div
-                className={white ? "acc-pill is-you" : "acc-pill"}
-                aria-label={
-                  whiteCanEstimate
-                    ? `White accuracy ${whiteAccuracy}%`
-                    : "White accuracy not estimated yet"
-                }
-              >
-                <small>{white ? "You (White)" : "White"}</small>
-                <strong>
-                  {whiteCanEstimate ? `${whiteAccuracy}%` : "More moves needed"}
-                </strong>
-              </div>
-              <div className="acc-est">
-                <small>Game rating</small>
-                <strong>
-                  {estRating
-                    ? `~${estRating}`
-                    : canEstimate
-                      ? "—"
-                      : "Estimate after 8 decisions"}
-                </strong>
-              </div>
-              <div
-                className={!white ? "acc-pill is-you" : "acc-pill"}
-                aria-label={
-                  blackCanEstimate
-                    ? `Black accuracy ${blackAccuracy}%`
-                    : "Black accuracy not estimated yet"
-                }
-              >
-                <small>{!white ? "You (Black)" : "Black"}</small>
-                <strong>
-                  {blackCanEstimate ? `${blackAccuracy}%` : "More moves needed"}
-                </strong>
-              </div>
-            </div>
-            {whiteDecisions.length + blackDecisions.length === 0 && (
-              <p className="review-estimate-note">{estimateNote}</p>
-            )}
+            {!retry && <Timeline review={review} ply={ply} select={select} />}
+            {!retry &&
+              (whiteCanEstimate || blackCanEstimate ? (
+                <div
+                  className={
+                    "accuracy-compare" +
+                    (estRating !== null ? " has-rating" : "")
+                  }
+                >
+                  <div
+                    className={white ? "acc-pill is-you" : "acc-pill"}
+                    aria-label={
+                      whiteCanEstimate
+                        ? `White accuracy ${whiteAccuracy}%`
+                        : "White accuracy not estimated yet"
+                    }
+                  >
+                    <small>{white ? "You (White)" : "White"}</small>
+                    <strong>
+                      {whiteCanEstimate ? `${whiteAccuracy}%` : "—"}
+                    </strong>
+                  </div>
+                  {estRating !== null && (
+                    <div className="acc-est">
+                      <small>Game rating</small>
+                      <strong>~{estRating}</strong>
+                    </div>
+                  )}
+                  <div
+                    className={!white ? "acc-pill is-you" : "acc-pill"}
+                    aria-label={
+                      blackCanEstimate
+                        ? `Black accuracy ${blackAccuracy}%`
+                        : "Black accuracy not estimated yet"
+                    }
+                  >
+                    <small>{!white ? "You (Black)" : "Black"}</small>
+                    <strong>
+                      {blackCanEstimate ? `${blackAccuracy}%` : "—"}
+                    </strong>
+                  </div>
+                </div>
+              ) : (
+                <p className="accuracy-note">
+                  Accuracy needs {MIN_DECISIONS} moves outside the opening book
+                  per player.
+                </p>
+              ))}
             <div className="coach-card" aria-live="polite">
               <BotAvatar
                 size="md"
@@ -970,20 +1009,23 @@ function Replay({
                       </>
                     ) : (
                       <strong>
-                        {retry ? "Find the best move" : review.openingName}
+                        {retry
+                          ? `${white ? "White" : "Black"} to move`
+                          : review.openingName}
                       </strong>
                     )}
                   </div>
                   <p>
                     {retry
-                      ? feedback ||
-                        `Find the stronger move for ${white ? "White" : "Black"}.`
-                      : !m &&
-                          whiteDecisions.length + blackDecisions.length === 0
-                        ? estimateNote
-                        : m && explanation
-                          ? m.coachNote
-                          : "Press Play or scrub the timeline to walk through every move."}
+                      ? solution
+                        ? feedback
+                        : hintShown && m?.bestMoveSan
+                          ? `Hint: ${m.bestMoveSan}. Follow the arrow.`
+                          : feedback ||
+                            `Find a stronger move for ${white ? "White" : "Black"}.`
+                      : m && explanation
+                        ? m.coachNote
+                        : "Press Play or scrub the timeline to walk through every move."}
                   </p>
                 </div>
 
@@ -1017,6 +1059,29 @@ function Replay({
                   </div>
                 ) : (
                   <div className="coach-inline-actions">
+                    {retry && !solution && (
+                      <button
+                        type="button"
+                        className="coach-btn-best"
+                        onClick={() => {
+                          setFeedback("");
+                          setHintShown(true);
+                        }}
+                        disabled={hintShown}
+                      >
+                        <Sparkle weight="fill" />
+                        {hintShown ? "Hint shown" : "Hint"}
+                      </button>
+                    )}
+                    {retry && (
+                      <button
+                        type="button"
+                        className="coach-btn-retry"
+                        onClick={exitRetry}
+                      >
+                        Exit retry
+                      </button>
+                    )}
                     {m &&
                       negative.includes(m.classification) &&
                       m.bestLineSan &&
@@ -1032,17 +1097,14 @@ function Replay({
                           {numberedBestLine[0]?.label ?? m.bestMoveSan})
                         </button>
                       )}
-                    {target && (
+                    {!retry && retryTarget && (
                       <button
                         type="button"
                         className="coach-btn-retry"
-                        onClick={() => {
-                          select(target.ply);
-                          setRetry(!retry);
-                        }}
+                        onClick={() => startRetry(retryTarget)}
                       >
                         <ArrowCounterClockwise />
-                        {retry ? "Exit retry" : "Retry " + label(target)}
+                        Retry {label(retryTarget)}
                       </button>
                     )}
                     {m &&
@@ -1062,145 +1124,139 @@ function Replay({
                 )}
               </div>
             </div>
-            <div className="review-actions">{children}</div>
+            {!retry && <div className="review-actions">{children}</div>}
           </div>
-          <div className="review-stats">
-            <div className="compare-head">
-              <strong>
-                {white ? s.displayName || "You" : game.opponentName}
-              </strong>
-              <span>Move comparison</span>
-              <strong>
-                {!white ? s.displayName || "You" : game.opponentName}
-              </strong>
-            </div>
-            <div
-              className="compare-table"
-              role="table"
-              aria-label="Move quality comparison"
-            >
-              {classes.map((c) => {
-                const wc = review.whiteCounts[c];
-                const bc = review.blackCounts[c];
-                return (
-                  <div key={c} className="compare-row" role="row">
-                    <button
-                      type="button"
-                      className="compare-num"
-                      disabled={!wc}
-                      aria-label={`White ${quality[c].label} moves: ${wc}`}
-                      onClick={() => jump(c, "w")}
-                    >
-                      {wc}
-                    </button>
-                    <span className="compare-label">
-                      <b
-                        style={{
-                          background: quality[c].colorVar,
-                          color: quality[c].inkVar,
-                        }}
+          {!retry && (
+            <div className="review-stats">
+              <div className="compare-head">
+                <strong>{whiteDisplayName}</strong>
+                <span>Move comparison</span>
+                <strong>{blackDisplayName}</strong>
+              </div>
+              <div
+                className="compare-table"
+                role="table"
+                aria-label="Move quality comparison"
+              >
+                {classes.map((c) => {
+                  const wc = review.whiteCounts[c];
+                  const bc = review.blackCounts[c];
+                  return (
+                    <div key={c} className="compare-row" role="row">
+                      <button
+                        type="button"
+                        className="compare-num"
+                        disabled={!wc}
+                        aria-label={`White ${quality[c].label} moves: ${wc}`}
+                        onClick={() => jump(c, "w")}
                       >
-                        <ClassificationIcon
-                          classification={c}
-                          className="size-[68%]"
-                        />
-                      </b>
-                      {quality[c].label}
-                    </span>
-                    <button
-                      type="button"
-                      className="compare-num"
-                      disabled={!bc}
-                      aria-label={`Black ${quality[c].label} moves: ${bc}`}
-                      onClick={() => jump(c, "b")}
-                    >
-                      {bc}
-                    </button>
+                        {wc}
+                      </button>
+                      <span className="compare-label">
+                        <b
+                          style={{
+                            background: quality[c].colorVar,
+                            color: quality[c].inkVar,
+                          }}
+                        >
+                          <ClassificationIcon
+                            classification={c}
+                            className="size-[68%]"
+                          />
+                        </b>
+                        {quality[c].label}
+                      </span>
+                      <button
+                        type="button"
+                        className="compare-num"
+                        disabled={!bc}
+                        aria-label={`Black ${quality[c].label} moves: ${bc}`}
+                        onClick={() => jump(c, "b")}
+                      >
+                        {bc}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              {whiteCanEstimate || blackCanEstimate ? (
+                <div className="phase-compare">
+                  <div className="compare-head">
+                    <strong>
+                      {whiteCanEstimate ? `${whiteAccuracy}%` : "—"}
+                    </strong>
+                    <span>Game phases</span>
+                    <strong>
+                      {blackCanEstimate ? `${blackAccuracy}%` : "—"}
+                    </strong>
                   </div>
-                );
-              })}
-            </div>
-            {whiteCanEstimate || blackCanEstimate ? (
-              <div className="phase-compare">
-                <div className="compare-head">
-                  <strong>
-                    {whiteCanEstimate ? `${whiteAccuracy}%` : "—"}
-                  </strong>
-                  <span>Game phases</span>
-                  <strong>
-                    {blackCanEstimate ? `${blackAccuracy}%` : "—"}
-                  </strong>
+                  {(["opening", "middlegame", "endgame"] as const).map(
+                    (phaseKey) => {
+                      const wv = whitePhases[phaseKey];
+                      const bv = blackPhases[phaseKey];
+                      return (
+                        <div key={phaseKey} className="phase-compare-row">
+                          <b>{wv === null ? "—" : `${wv}%`}</b>
+                          <span>{phaseKey}</span>
+                          <b>{bv === null ? "—" : `${bv}%`}</b>
+                        </div>
+                      );
+                    },
+                  )}
                 </div>
-                {(["opening", "middlegame", "endgame"] as const).map(
-                  (phaseKey) => {
-                    const wv = whitePhases[phaseKey];
-                    const bv = blackPhases[phaseKey];
-                    return (
-                      <div key={phaseKey} className="phase-compare-row">
-                        <b>{wv === null ? "—" : `${wv}%`}</b>
-                        <span>{phaseKey}</span>
-                        <b>{bv === null ? "—" : `${bv}%`}</b>
-                      </div>
-                    );
-                  },
-                )}
-              </div>
-            ) : (
-              <p className="review-estimate-note">
-                Play 8 non-book moves for a full accuracy and phase breakdown.
+              ) : null}
+              <p className="muted">
+                {engineStatus.stockfishLabel} · {review.openingName}
               </p>
-            )}
-            <p className="muted">
-              {engineStatus.stockfishLabel} · {review.openingName}
-            </p>
-            <div className="flex gap-2 mt-3">
-              <button
-                type="button"
-                className="sub flex-1"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(game.pgn || "");
-                    setCopied("pgn");
-                    setTimeout(() => setCopied(""), 1600);
-                  } catch {
-                    // ignore clipboard error
-                  }
-                }}
-              >
-                {copied === "pgn" ? <Check /> : <Copy />}
-                {copied === "pgn" ? "PGN copied" : "Copy PGN"}
-              </button>
-              <button
-                type="button"
-                className="sub flex-1"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(fen);
-                    setCopied("fen");
-                    setTimeout(() => setCopied(""), 1600);
-                  } catch {
-                    // ignore clipboard error
-                  }
-                }}
-              >
-                {copied === "fen" ? <Check /> : <Copy />}
-                {copied === "fen" ? "FEN copied" : "Copy FEN"}
-              </button>
-            </div>
-            {mine.length > 0 && (
-              <div className="medals">
-                {review.medals.map((medal) => (
-                  <button
-                    key={medal.id}
-                    onClick={() => setDetails(medal.title)}
-                  >
-                    <Medal weight="fill" size={29} />
-                    {medal.title}
-                  </button>
-                ))}
+              <div className="flex gap-2 mt-3">
+                <button
+                  type="button"
+                  className="sub flex-1"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(game.pgn || "");
+                      setCopied("pgn");
+                      setTimeout(() => setCopied(""), 1600);
+                    } catch {
+                      // ignore clipboard error
+                    }
+                  }}
+                >
+                  {copied === "pgn" ? <Check /> : <Copy />}
+                  {copied === "pgn" ? "PGN copied" : "Copy PGN"}
+                </button>
+                <button
+                  type="button"
+                  className="sub flex-1"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(fen);
+                      setCopied("fen");
+                      setTimeout(() => setCopied(""), 1600);
+                    } catch {
+                      // ignore clipboard error
+                    }
+                  }}
+                >
+                  {copied === "fen" ? <Check /> : <Copy />}
+                  {copied === "fen" ? "FEN copied" : "Copy FEN"}
+                </button>
               </div>
-            )}
-          </div>
+              {mine.length > 0 && (
+                <div className="medals">
+                  {review.medals.map((medal) => (
+                    <button
+                      key={medal.id}
+                      onClick={() => setDetails(medal.title)}
+                    >
+                      <Medal weight="fill" size={29} />
+                      {medal.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </aside>
       </main>
       {details && (

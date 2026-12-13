@@ -2080,9 +2080,22 @@ progress::-moz-progress-bar {
 }
 .accuracy-compare {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
+}
+.accuracy-compare.has-rating {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.accuracy-note {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #17171b;
+  color: #b8b7c5;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
 }
 .acc-pill,
 .acc-est {
@@ -2102,6 +2115,8 @@ progress::-moz-progress-bar {
 }
 .acc-pill small,
 .acc-est small {
+  width: 100%;
+  min-width: 0;
   font-size: 11px;
   color: #a6a5b4;
   white-space: nowrap;
@@ -2111,6 +2126,11 @@ progress::-moz-progress-bar {
 }
 .acc-pill strong,
 .acc-est strong {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 18px;
   font-weight: 850;
@@ -2483,9 +2503,6 @@ progress::-moz-progress-bar {
   .review .match-feedback {
     overflow: visible;
   }
-  .accuracy-compare {
-    grid-template-columns: minmax(0, 1fr) minmax(88px, 0.9fr) minmax(0, 1fr);
-  }
   .acc-pill,
   .acc-est {
     min-width: 0;
@@ -2718,7 +2735,7 @@ progress::-moz-progress-bar {
 /* Chess.com-style side-by-side White vs Black summary comparison */
 .compare-head {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 6px 4px 10px;
@@ -3027,4 +3044,14 @@ progress::-moz-progress-bar {
 .coach-btn-best:active,
 .coach-btn-retry:active {
   transform: scale(0.97);
+}
+
+.review.retrying .coach-card {
+  margin-top: 10px;
+}
+.review.retrying .match-panel {
+  align-self: start;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
 }

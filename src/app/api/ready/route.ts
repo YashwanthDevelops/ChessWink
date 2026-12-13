@@ -1,0 +1,19 @@
+import { NextResponse } from "next/server";
+
+const headers = {
+  "Cache-Control": "no-store, max-age=0",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Max-Age": "0",
+};
+
+export const dynamic = "force-dynamic";
+
+/** A body-free signal that the app process is awake and can serve requests. */
+export function GET() {
+  return NextResponse.json({ ready: true }, { headers });
+}
+
+export function OPTIONS() {
+  return new Response(null, { status: 204, headers });
+}

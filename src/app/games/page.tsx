@@ -7,74 +7,9 @@ import { CaretRight, Play, UploadSimple, Sparkle } from "@phosphor-icons/react";
 import { StaticMiniBoard } from "@/components/chess/StaticMiniBoard";
 import { SummaryReviewPanel } from "@/components/play/SummaryReviewPanel";
 import { Sheet } from "@/components/ui/Sheet";
-import {
-  useDesignStore,
-  type SavedGameRecord,
-  type Side,
-} from "@/store/useDesignStore";
+import { useDesignStore, type Side } from "@/store/useDesignStore";
 
-function parsePgnRecord(
-  rawPgn: string,
-  playerColor: Side,
-): { ok: true; record: SavedGameRecord } | { ok: false; error: string } {
-  const trimmed = rawPgn.trim();
-  if (!trimmed) return { ok: false, error: "Paste a PGN to analyze." };
-
-  const chess = new Chess();
-  try {
-    chess.loadPgn(trimmed);
-  } catch {
-    return {
-      ok: false,
-      error: "Could not read that PGN. Check that the moves are valid SAN.",
-    };
-  }
-
-  const moves = chess.history();
-  if (moves.length === 0) {
-    return { ok: false, error: "No chess moves found in this PGN." };
-  }
-
-  const headers = chess.header();
-  const opponentName =
-    (playerColor === "w" ? headers.Black : headers.White)?.trim() ||
-    "Imported Game";
-  const rawResult = headers.Result?.trim();
-  let result: SavedGameRecord["result"] = "draw";
-  if (rawResult === "1-0") {
-    result = playerColor === "w" ? "win" : "loss";
-  } else if (rawResult === "0-1") {
-    result = playerColor === "b" ? "win" : "loss";
-  } else if (chess.isCheckmate()) {
-    const winner: Side = chess.turn() === "w" ? "b" : "w";
-    result = winner === playerColor ? "win" : "loss";
-  }
-
-  const termination =
-    headers.Termination?.trim() ||
-    (chess.isCheckmate()
-      ? "Checkmate"
-      : chess.isDraw()
-        ? "Draw"
-        : "Imported PGN");
-
-  return {
-    ok: true,
-    record: {
-      id: "pgn-" + Date.now(),
-      createdAt: Date.now(),
-      mode: "friend",
-      opponentName,
-      playerColor,
-      result,
-      termination,
-      timeControlLabel: headers.TimeControl?.trim() || "Imported",
-      summaryModeUsed: "coach",
-      pgn: chess.pgn(),
-      fen: chess.fen(),
-    },
-  };
-}
+import { parsePgnRecord } from "@/lib/importGame";
 
 function History() {
   const { savedGames, active, saveCompletedGame } = useDesignStore();
@@ -82,7 +17,6 @@ function History() {
   const searchParams = useSearchParams();
   const id = searchParams.get("review");
   const retryPlyValue = Number(searchParams.get("retry"));
-  const startRetry = Number.isInteger(retryPlyValue) && retryPlyValue > 0;
   const game = savedGames.find((g) => g.id === id);
 
   const [importing, setImporting] = useState(false);
@@ -107,16 +41,15 @@ function History() {
   if (game)
     return (
       <SummaryReviewPanel
-        key={`${game.id}-${startRetry ? retryPlyValue : "final"}`}
+        key={game.id + "-" + retryPlyValue}
         game={game}
-        initialPly={startRetry ? retryPlyValue : undefined}
-        startRetry={startRetry}
+        retryPly={retryPlyValue}
       >
         <Link
           className="primary"
           href={game.mode === "friend" ? "/friends" : "/bots"}
         >
-          Play again
+          {game.mode === "import" ? "Play a bot" : "Play again"}
         </Link>
       </SummaryReviewPanel>
     );
@@ -239,6 +172,7 @@ function History() {
             <div>
               <h3>PGN text</h3>
               <textarea
+                aria-label="PGN text"
                 className="pgn-textarea"
                 rows={6}
                 placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6..."

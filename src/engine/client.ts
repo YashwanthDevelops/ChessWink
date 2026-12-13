@@ -1,4 +1,5 @@
 "use client";
+import { Chess } from "chess.js";
 import { useEffect, useRef, useState } from "react";
 import type { AnalyzedMove, FullGameReview } from "./reviewEngine";
 import type { BotProfile } from "@/lib/tokens";
@@ -17,6 +18,24 @@ export type ClientJob =
 
 export function engineForJob(job: ClientJob): "Maia 3" | "Stockfish 19" {
   return job.type === "bot" && job.bot.elo <= 1950 ? "Maia 3" : "Stockfish 19";
+}
+
+function reviewIsMovePrefix(review: FullGameReview, pgn: string) {
+  try {
+    const game = new Chess();
+    game.loadPgn(pgn);
+    const history = game.history({ verbose: true });
+    return (
+      review.moves.length <= history.length &&
+      review.moves.every(
+        (move, index) =>
+          move.fenBefore === history[index].before &&
+          move.san === history[index].san,
+      )
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -133,7 +152,13 @@ export function useReview(
   }, [pgn, player, saved]);
 
   return {
-    review: saved ?? (pgn && last?.player === player ? last.review : null),
+    review:
+      saved ??
+      (pgn &&
+      last?.player === player &&
+      (last.pgn === pgn || reviewIsMovePrefix(last.review, pgn))
+        ? last.review
+        : null),
     progress,
     failed,
   };

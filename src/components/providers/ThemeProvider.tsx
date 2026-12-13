@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { MotionConfig, useReducedMotion } from "motion/react";
 import { useDesignStore } from "@/store/useDesignStore";
 import { localDay } from "@/lib/game";
+import { ChessWinkLoading } from "@/components/shell/ChessWinkLoading";
 export function useEffectiveReducedMotion() {
   const os = useReducedMotion();
   const speed = useDesignStore((s) => s.speed);
@@ -28,6 +29,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
   useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator))
+      return;
+    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+      // The app remains usable if browser storage or service workers are disabled.
+    });
+  }, []);
+  useEffect(() => {
     document.documentElement.dataset.boardTheme = theme;
     document.documentElement.dataset.reduceMotion = String(reduced);
   }, [theme, reduced]);
@@ -35,15 +43,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     <MotionConfig reducedMotion={reduced ? "always" : "user"}>
       {ready ? (
         children
-      ) : (
-        <main className="loading px-6">
-          <h1 className="text-2xl font-extrabold">ChessWink</h1>
-          <p className="text-sm text-neutral-400">
-            Play chess with friends or bots, solve daily puzzles and review your
-            moves.
-          </p>
-        </main>
-      )}
+      ) : <ChessWinkLoading />}
     </MotionConfig>
   );
 }

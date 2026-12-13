@@ -39,7 +39,7 @@
 | 🎯 **Focus ↔ Coach Mode** | Switch seamlessly mid-game. **Focus** keeps the board clean and distraction-free; **Coach** unlocks live Stockfish 19 evaluation, advantage timeline, circular SVG move badges, hints, undo, and optional hanging-piece threat alerts. |
 | 🤖 **Human-Like Bots (250–2250 ELO)** | 9 distinct talking opponents powered by **Maia 3 (Chessformer ONNX)** for natural human play (`250–1950`) and **Stockfish 19** (`2250`), backed by a curated human opening book, variable think times, and reactive animated avatars. |
 | 👥 **Zero-Login Play with Friend** | Create a 6-character invite code or link in one click — no sign-up. Features optimistic zero-lag piece animations, premoves, RTT lag compensation, custom time odds, `+15s` gift time, quick emotes, spectator mode, and instant rematches. |
-| 📊 **Free Full-Game Review** | Starts from Move 1 with Play/Pause walkthrough, split-area advantage graph, material-based **Opening / Middlegame / Endgame** accuracy, blunder-aware **Game Rating**, **Show Best Line** (multi-move PV playback), **Retry Mistakes**, **PGN Import**, and Copy PGN / FEN. |
+| 📊 **Free Full-Game Review** | Play/Pause walkthrough, advantage graph, **Opening / Middlegame / Endgame** accuracy, blunder-aware **Game Rating**, **Show Best Line** (multi-move PV playback), **Retry Mistakes**, **PGN Import**, and Copy PGN / FEN. Accuracy and rating appear after each player has made at least 8 non-book decisions. |
 | 🧩 **Dynamic Puzzles & Endgame Drills** | 100+ adaptive White & Black tactics with personal puzzle rating, 3-minute / 3-lives **Puzzle Rush**, theme filters, and **6 live Endgame Drills** defended by Stockfish 19 (Two-Rook Ladder, Q+K, R+K, Opposition, Outside Passer, Lucena Bridge). |
 | 🎨 **Tactile Board & Customization** | 4 board palettes (**Classic Green**, **Violet**, **Slate**, **Walnut**), 4 piece styles (**Modern**, **Classic**, **Bold**, **Minimal**), **L-shaped knight arrows**, color-coded right-click arrows & square marks, Web Audio sound effects, Zen Mode, and full keyboard play. |
 
@@ -124,9 +124,13 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ```bash
 pnpm typecheck   # TypeScript strict check
 pnpm lint        # ESLint (--max-warnings 0)
-pnpm test        # 51 automated tests (engines, puzzles, rooms, clocks, ratings)
+pnpm test        # Automated tests for engines, reviews, puzzles, rooms, clocks, and ratings
 pnpm build       # Production Next.js standalone build
 ```
+
+### Import and Review a PGN
+
+Open **Games → Import PGN**, paste a game, and select whether you played White or Black. Imports support standard PGNs and games that start from a custom FEN. Games with no final result remain marked as in progress; imported games are saved locally for review and do not change your activity totals, streak, or bot crowns. The review can retry a verified mistake or blunder from the position before that move.
 
 ---
 
@@ -138,6 +142,19 @@ This repository ships with [`render.yaml`](./render.yaml) and [`Dockerfile`](./D
 1. Open [dashboard.render.com](https://dashboard.render.com) → **New +** → **Blueprint**.
 2. Connect your `ChessWink` repository and click **Apply**.
 3. Render builds the Docker image and serves your live HTTPS app automatically.
+
+#### Branded Cold-Start Launcher (`public/start` as a Render Static Site)
+Render Free Web Services spin down after inactivity. When a cold service is hit directly, **Render's edge proxy controls the initial wake page** before the Next.js container starts — application code cannot replace Render's default loading page for a brand-new visitor hitting the web service URL directly.
+
+ChessWink handles this in two layers:
+- **Returning visitors (automatic):** After the first production visit, [`public/sw.js`](./public/sw.js) caches [`public/start/index.html`](./public/start/index.html) and intercepts Render's unmarked wake HTML (as well as slow or offline navigations) on app routes, polling [`/api/ready`](./src/app/api/ready/route.ts) and resuming the exact URL once awake.
+- **First-time visitors (separate static launcher):** Deploy `public/start` as a free **Render Static Site** (static sites never spin down) and share that URL as your entry point:
+  1. Open [dashboard.render.com](https://dashboard.render.com) → **New +** → **Static Site**.
+  2. Connect your `ChessWink` repository.
+  3. Leave **Build Command** empty.
+  4. Set **Publish Directory** to `public/start`.
+  5. Click **Create Static Site**.
+  6. If your web service uses a different hostname than `https://chesswink.onrender.com`, update `APP_ORIGIN` (and the `<noscript>` fallback link) in [`public/start/index.html`](./public/start/index.html). Deep links can be passed via `?to=/games` (or any relative app path).
 
 ### Option 2 — Self-Host with Docker
 
@@ -165,10 +182,12 @@ docker run -p 3000:3000 -e CHESSWINK_ROOM_DIR=/tmp/chesswink chesswink
 ├── public/
 │   ├── maia/                # Self-hosted Maia 3 (5m) ONNX weights
 │   ├── ort/                 # Self-hosted ONNX Runtime Web WASM
-│   └── stockfish/           # Stockfish 19 Lite (MT + single-threaded WASM)
+│   ├── start/               # Standalone cold-start launcher (deployable as a Render Static Site)
+│   ├── stockfish/           # Stockfish 19 Lite (MT + single-threaded WASM)
+│   └── sw.js                # Narrow cold-start service worker for returning visitors
 ├── src/
 │   ├── app/                 # App Router pages (/, /bots, /puzzles, /friends, /games, /play)
-│   │   └── api/rooms/       # Zero-login multiplayer REST + SSE stream endpoints
+│   │   └── api/             # Multiplayer rooms (/api/rooms) + readiness probe (/api/ready)
 │   ├── components/
 │   │   ├── chess/           # TempoBoard, ChessPiece, BotAvatar, StaticMiniBoard
 │   │   ├── play/            # SummaryReviewPanel, MoveClassificationFX, Tactic, EndgameDrills
@@ -177,7 +196,7 @@ docker run -p 3000:3000 -e CHESSWINK_ROOM_DIR=/tmp/chesswink chesswink
 │   ├── engine/              # maiaBridge, stockfishBridge, openingBook, reviewEngine, cache
 │   ├── lib/                 # tokens, puzzles, puzzleEngine, endgames, botChatter, roomStore
 │   └── store/               # Persisted Zustand app state
-├── tests/                   # Node test suite (51 tests)
+├── tests/                   # Node test suite
 ├── design.md                # ChessWink Design System specification
 ├── Dockerfile               # Node 22 Alpine standalone container
 └── render.yaml              # Render Free Blueprint configuration

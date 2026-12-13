@@ -1,4 +1,4 @@
-import { Chess, type Square } from "chess.js";
+import { Chess, DEFAULT_POSITION, type Square } from "chess.js";
 import type { MoveClassification } from "@/lib/tokens";
 import { evaluateBoardCp } from "./chessEngine";
 import { reviewCandidates } from "./evaluate";
@@ -20,6 +20,7 @@ export interface AnalyzedMove {
   bestMoveTo: Square | null;
   bestMoveSan: string | null;
   bestLineSan?: string[];
+  alternativeSan?: string;
   coachNote: string;
 }
 
@@ -35,22 +36,67 @@ export interface FullGameReview {
   openingName: string;
   moves: AnalyzedMove[];
   evalSeries: number[];
-  whiteAccuracy: number;
-  blackAccuracy: number;
-
-  whitePhases: {
-    opening: number | null;
-    middlegame: number | null;
-    endgame: number | null;
-  };
-  blackPhases: {
-    opening: number | null;
-    middlegame: number | null;
-    endgame: number | null;
-  };
+  whiteAccuracy: number | null;
+  blackAccuracy: number | null;
+  whitePhases: PhaseScores;
+  blackPhases: PhaseScores;
+  whiteDecisions: number;
+  blackDecisions: number;
   whiteCounts: Record<MoveClassification, number>;
   blackCounts: Record<MoveClassification, number>;
   medals: GameMedal[];
+}
+
+type PhaseScores = Record<ReturnType<typeof classifyMovePhase>, number | null>;
+export const MIN_DECISIONS = 8;
+export const negative: readonly MoveClassification[] = [
+  "inaccuracy",
+  "mistake",
+  "miss",
+  "blunder",
+];
+
+export function canRetry(move: AnalyzedMove | undefined, player: "w" | "b") {
+  return (
+    !!move &&
+    move.color === player &&
+    negative.includes(move.classification) &&
+    !!move.bestMoveSan &&
+    move.bestMoveSan !== move.san
+  );
+}
+
+export function resolveRetryMove(
+  moves: AnalyzedMove[],
+  ply: number | undefined,
+  player: "w" | "b",
+) {
+  if (!Number.isInteger(ply) || !ply || ply < 1) return undefined;
+  const move = moves[ply - 1];
+  return canRetry(move, player) ? move : undefined;
+}
+
+export function findLesson(moves: AnalyzedMove[], player: "w" | "b") {
+  const mine = moves.filter((move) => move.color === player);
+  const errors = mine.filter((move) => canRetry(move, player));
+  return (
+    errors.sort((a, b) => b.winProbLoss - a.winProbLoss)[0] ??
+    mine.find(
+      (move) =>
+        move.classification === "brilliant" || move.classification === "great",
+    ) ??
+    mine.at(-1)
+  );
+}
+
+export function retryVerdict(move: AnalyzedMove, san: string) {
+  if (san === move.bestMoveSan || san.endsWith("#")) return "best";
+  if (san === move.alternativeSan && san !== move.san) return "good";
+  return null;
+}
+
+export function moveNumber(fen: string) {
+  return Number(fen.split(" ")[5]);
 }
 
 const OPENING_BOOK: readonly { prefix: string[]; name: string }[] = [
@@ -234,7 +280,7 @@ export function analyzeSingleMove(params: {
 
   return {
     ply,
-    moveNumber: Math.ceil(ply / 2),
+    moveNumber: moveNumber(fenBefore),
     color,
     san,
     from,
@@ -274,16 +320,39 @@ function moveLossToAccuracy(loss: number): number {
   );
 }
 
-function avgAccuracy(list: AnalyzedMove[]): number {
-  if (list.length === 0) return 0;
+function avgAccuracy(list: AnalyzedMove[]) {
+  if (!list.length) return null;
   const sum = list.reduce(
     (acc, m) => acc + moveLossToAccuracy(m.winProbLoss),
     0,
   );
-  const observed = Math.max(18, Math.min(99.5, sum / list.length));
-  // A tiny sample should not look like a reliable game-wide percentage.
-  const confidence = Math.min(1, list.length / 8);
-  return Number((50 + (observed - 50) * confidence).toFixed(1));
+  return Number(Math.max(18, Math.min(99.5, sum / list.length)).toFixed(1));
+}
+
+function scoreSide(moves: AnalyzedMove[]) {
+  const decisions = moves.filter((m) => m.classification !== "book");
+  const enough = decisions.length >= MIN_DECISIONS;
+  const phases: PhaseScores = {
+    opening: null,
+    middlegame: null,
+    endgame: null,
+  };
+  if (enough) {
+    const groups: Record<keyof PhaseScores, AnalyzedMove[]> = {
+      opening: [],
+      middlegame: [],
+      endgame: [],
+    };
+    for (const move of decisions) groups[classifyMovePhase(move)].push(move);
+    for (const phase of ["opening", "middlegame", "endgame"] as const) {
+      phases[phase] = avgAccuracy(groups[phase]);
+    }
+  }
+  return {
+    accuracy: enough ? avgAccuracy(decisions) : null,
+    phases,
+    count: decisions.length,
+  };
 }
 
 function nonPawnMaterial(fen: string): {
@@ -392,8 +461,14 @@ export function buildFullReview(
   player: "w" | "b" = "w",
 ): FullGameReview {
   const sanList = moves.map((m) => m.san);
-  const openingName = detectOpening(sanList);
-  const evalSeries = [0.2, ...moves.map((m) => m.evalAfterPawns)];
+  const openingName =
+    moves.length && moves[0].fenBefore !== DEFAULT_POSITION
+      ? "Custom position"
+      : detectOpening(sanList);
+  const evalSeries = [
+    moves[0]?.evalBeforePawns ?? 0,
+    ...moves.map((m) => m.evalAfterPawns),
+  ];
 
   const whiteMoves = moves.filter((m) => m.color === "w");
   const blackMoves = moves.filter((m) => m.color === "b");
@@ -403,26 +478,8 @@ export function buildFullReview(
   for (const m of whiteMoves) whiteCounts[m.classification]++;
   for (const m of blackMoves) blackCounts[m.classification]++;
 
-  const whiteAccuracy = avgAccuracy(whiteMoves);
-  const blackAccuracy = avgAccuracy(blackMoves);
-
-  const calcPhases = (sideMoves: AnalyzedMove[]) => {
-    const opening: AnalyzedMove[] = [];
-    const middle: AnalyzedMove[] = [];
-    const end: AnalyzedMove[] = [];
-    for (const m of sideMoves) {
-      const phase = classifyMovePhase(m);
-      if (phase === "opening") opening.push(m);
-      else if (phase === "endgame") end.push(m);
-      else middle.push(m);
-    }
-
-    return {
-      opening: opening.length ? Math.round(avgAccuracy(opening)) : null,
-      middlegame: middle.length ? Math.round(avgAccuracy(middle)) : null,
-      endgame: end.length ? Math.round(avgAccuracy(end)) : null,
-    };
-  };
+  const white = scoreSide(whiteMoves);
+  const black = scoreSide(blackMoves);
 
   const medals: GameMedal[] = [];
   const counts = player === "w" ? whiteCounts : blackCounts;
@@ -470,10 +527,12 @@ export function buildFullReview(
     openingName,
     moves,
     evalSeries,
-    whiteAccuracy,
-    blackAccuracy,
-    whitePhases: calcPhases(whiteMoves),
-    blackPhases: calcPhases(blackMoves),
+    whiteAccuracy: white.accuracy,
+    blackAccuracy: black.accuracy,
+    whiteDecisions: white.count,
+    blackDecisions: black.count,
+    whitePhases: white.phases,
+    blackPhases: black.phases,
     whiteCounts,
     blackCounts,
     medals,

@@ -20,14 +20,15 @@ export interface ActiveGame {
 export interface SavedGameRecord {
   id: string;
   createdAt: number;
-  mode: "bot" | "friend";
+  mode: "bot" | "friend" | "import";
   opponentName: string;
   botId?: string;
   playerColor: Side;
-  result: "win" | "loss" | "draw";
+  result: "win" | "loss" | "draw" | "unfinished";
   termination: string;
   timeControlLabel: string;
   lesson?: string;
+  retryPly?: number;
   summaryModeUsed: Mode;
   pgn: string;
   fen?: string;
@@ -78,7 +79,7 @@ interface State extends Preferences {
   recordRushScore: (score: number) => void;
   completeEndgame: (id: string) => void;
   setHasSeenTour: (seen: boolean) => void;
-  setLesson: (id: string, lesson: string) => void;
+  setLesson: (id: string, lesson: string, retryPly?: number) => void;
   saveCompletedGame: (g: SavedGameRecord) => void;
 }
 function activityForDay(activity: Activity, puzzle?: string) {
@@ -147,22 +148,24 @@ export const useDesignStore = create<State>()(
           completedEndgames: [...new Set([...(s.completedEndgames ?? []), id])],
         })),
       setHasSeenTour: (seen) => set({ hasSeenTour: seen }),
-      setLesson: (id, lesson) =>
+      setLesson: (id, lesson, retryPly) =>
         set((s) => ({
           savedGames: s.savedGames.map((g) =>
-            g.id === id ? { ...g, lesson } : g,
+            g.id === id ? { ...g, lesson, retryPly } : g,
           ),
         })),
       saveCompletedGame: (g) =>
         set((s) => {
           if (s.savedGames.some((saved) => saved.id === g.id)) return s;
+          const savedGames = [g, ...s.savedGames].slice(0, 40);
+          if (g.mode === "import") return { savedGames };
           const botCrowns = { ...s.botCrowns };
           if (g.botId && g.result === "win" && botCrowns[g.botId] !== "gold")
             botCrowns[g.botId] =
               g.summaryModeUsed === "focus" ? "gold" : "silver";
           return {
             ...activityForDay(s.activity),
-            savedGames: [g, ...s.savedGames].slice(0, 40),
+            savedGames,
             botCrowns,
             active: s.active?.id === g.id ? null : s.active,
           };
@@ -177,6 +180,7 @@ export const useDesignStore = create<State>()(
         const games = old.savedGames ?? [];
         const activity: Activity = {};
         for (const g of games) {
+          if (g.mode === "import" || g.id.startsWith("pgn-")) continue;
           const day = localDay(new Date(g.createdAt));
           (activity[day] ??= { games: 0, puzzles: [] }).games++;
         }

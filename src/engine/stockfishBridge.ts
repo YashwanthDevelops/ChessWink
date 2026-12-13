@@ -5,10 +5,11 @@ import {
   buildFullReview,
   cpToWinPercent,
   detectOpening,
+  moveNumber,
   type AnalyzedMove,
   type FullGameReview,
 } from "./reviewEngine";
-import { getBookMoves, normalizeFenKey, pickBookMove } from "./openingBook";
+import { getBookMoves, pickBookMove } from "./openingBook";
 import { updateEngineStatus } from "./engineStatus";
 
 export interface UciLine {
@@ -605,7 +606,8 @@ async function evaluatePosition(
   depth: number,
   movetimeMs: number,
 ): Promise<PositionEval> {
-  const key = normalizeFenKey(fen);
+  // The half-move clock matters for draws, even on otherwise identical boards.
+  const key = fen;
   const cached = evalCache.get(key);
   if (cached) return cached;
 
@@ -647,7 +649,14 @@ async function evaluatePosition(
   const line2 = res.lines[1] ?? null;
   const bestUci = line1?.uci ?? res.bestUci;
   const bestParsed = bestUci ? parseUciMove(chess, bestUci) : null;
-  const secondParsed = line2 ? parseUciMove(chess, line2.uci) : null;
+  const secondParsed =
+    line2 &&
+    line1 &&
+    line1.bound === "exact" &&
+    line2.bound === "exact" &&
+    line1.depth === line2.depth
+      ? parseUciMove(chess, line2.uci)
+      : null;
 
   // Convert multi-move UCI PV into SAN sequence (up to 4 plies) for "Show best line"
   const pvSan: string[] = [];
@@ -665,7 +674,8 @@ async function evaluatePosition(
     }
   }
 
-  const evalWhiteCp = (line1?.scoreSideCp ?? 0) * sideSign;
+  if (!line1 || !bestParsed) throw new Error("No usable Stockfish evaluation");
+  const evalWhiteCp = line1.scoreSideCp * sideSign;
   const result: PositionEval = {
     evalWhiteCp,
     mateSide: line1?.mateIn ?? null,
@@ -690,6 +700,23 @@ async function evaluatePosition(
   };
   cachePositionEval(key, result);
   return result;
+}
+
+// Compare both lines from the same search, in the mover's perspective.
+export function isCloseAlternative(
+  best: { scoreSideCp: number; mateIn: number | null },
+  second: { scoreSideCp: number; mateIn: number | null },
+) {
+  if (best.mateIn !== null || second.mateIn !== null)
+    return (
+      best.mateIn === second.mateIn && best.mateIn !== null && best.mateIn > 0
+    );
+  const gap = best.scoreSideCp - second.scoreSideCp;
+  return (
+    gap >= 0 &&
+    gap <= 30 &&
+    cpToWinPercent(best.scoreSideCp) - cpToWinPercent(second.scoreSideCp) <= 1.8
+  );
 }
 
 function isTacticalSacrifice(
@@ -879,7 +906,7 @@ export async function stockfishAnalyzePgn(
 
     moves.push({
       ply,
-      moveNumber: Math.ceil(ply / 2),
+      moveNumber: moveNumber(m.before),
       color: m.color,
       san: m.san,
       from: m.from,
@@ -894,6 +921,13 @@ export async function stockfishAnalyzePgn(
       bestMoveTo: best?.to ?? null,
       bestMoveSan: best?.san ?? null,
       bestLineSan: best?.pvSan,
+      alternativeSan:
+        best &&
+        second &&
+        second.san !== m.san &&
+        isCloseAlternative(best, second)
+          ? second.san
+          : undefined,
       coachNote,
     });
   }

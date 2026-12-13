@@ -139,10 +139,7 @@ test("a legal mating underpromotion is accepted and explained from its actual SA
 
 test("short games do not claim unusually high accuracy or game rating", () => {
   const oneMove = analyzePgn("1. e4");
-  assert.ok(
-    oneMove.whiteAccuracy < 70,
-    `accuracy was ${oneMove.whiteAccuracy}`,
-  );
+  assert.equal(oneMove.whiteAccuracy, null);
 
   const counts = Object.fromEntries(
     Object.keys(MOVE_CLASSIFICATIONS).map((key) => [key, 0]),

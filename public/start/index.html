@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#141416" />
+    <meta name="color-scheme" content="dark" />
+    <title>ChessWink</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        background: #141416;
+        color: #f7f7fa;
+      }
+      * { box-sizing: border-box; }
+      body {
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        padding: 24px;
+        background: #141416;
+        text-align: center;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        max-width: 300px;
+        width: 100%;
+      }
+      .mark {
+        display: block;
+        width: 44px;
+        height: 44px;
+      }
+      .track {
+        position: relative;
+        width: 128px;
+        height: 3px;
+        margin-top: 24px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #242429;
+      }
+      .bar {
+        position: absolute;
+        inset-block: 0;
+        left: 0;
+        width: 42%;
+        border-radius: 999px;
+        background: #6741ff;
+        animation: progress-slide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      .status {
+        margin: 16px 0 0;
+        color: #8e8e9a;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.45;
+      }
+      .status.is-error {
+        color: #d4d4dc;
+      }
+      button {
+        margin-top: 16px;
+        height: 36px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 9px;
+        background: #6741ff;
+        color: #fff;
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.15s ease;
+      }
+      button:hover { opacity: 0.92; }
+      button:focus-visible { outline: 2px solid #9e8bff; outline-offset: 2px; }
+      a { color: #9e8bff; text-decoration: none; font-size: 13px; }
+      a:hover { text-decoration: underline; }
+      [hidden] { display: none !important; }
+      @keyframes progress-slide {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(340%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bar { animation: none; left: 29%; opacity: 0.72; }
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-busy="true" aria-label="Loading ChessWink">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+        <g transform="rotate(-7 20 20)">
+          <path fill="#6741ff" d="M12 2h17a11 11 0 0 1 11 11v15a11 11 0 0 1-11 11H4V13A11 11 0 0 1 12 2Z" />
+          <rect x="15" y="13" width="5" height="14" rx="2.5" fill="white" />
+          <rect x="23" y="19" width="10" height="5" rx="2.5" fill="white" transform="rotate(-12 28 21.5)" />
+        </g>
+      </svg>
+      <div id="track" class="track" aria-hidden="true"><span class="bar"></span></div>
+      <p id="status" class="status" role="status" aria-live="polite">Waking server…</p>
+      <button id="retry" type="button" hidden>Try again</button>
+      <noscript>
+        <p class="status">Enable JavaScript to continue.</p>
+        <p><a href="https://chesswink.onrender.com/">Open ChessWink</a></p>
+      </noscript>
+    </main>
+    <script>
+      (() => {
+        const APP_ORIGIN = "https://chesswink.onrender.com";
+        const status = document.getElementById("status");
+        const track = document.getElementById("track");
+        const retry = document.getElementById("retry");
+        const root = document.querySelector("main");
+        const isWorkerWake = Boolean(document.querySelector('meta[name="chesswink-wake-fallback"]'));
+        const requested = !isWorkerWake ? new URLSearchParams(location.search).get("to") : null;
+        const safePath = requested && requested.startsWith("/") && !requested.startsWith("//") ? requested : "/";
+        const target = isWorkerWake ? location.href : APP_ORIGIN + safePath;
+        const probeOrigin = isWorkerWake ? location.origin : APP_ORIGIN;
+        const key = "chesswink-wake-target";
+        const setFailed = (message, actionLabel = "Try again", isContinue = false) => {
+          root.setAttribute("aria-busy", "false");
+          track.hidden = true;
+          status.textContent = message;
+          status.classList.add("is-error");
+          retry.textContent = actionLabel;
+          retry.dataset.continue = isContinue ? "true" : "false";
+          retry.hidden = false;
+        };
+        const resume = () => {
+          try {
+            const previous = JSON.parse(sessionStorage.getItem(key) || "null");
+            if (previous && previous.target === target && Date.now() - previous.at < 45000) {
+              setFailed("Server is awake, but this page is still loading.", "Continue to ChessWink", true);
+              return;
+            }
+            sessionStorage.setItem(key, JSON.stringify({ target, at: Date.now() }));
+          } catch {}
+          location.replace(target);
+        };
+        let isChecking = false;
+        const check = async () => {
+          if (isChecking) return;
+          isChecking = true;
+          retry.hidden = true;
+          retry.dataset.continue = "false";
+          track.hidden = false;
+          root.setAttribute("aria-busy", "true");
+          status.classList.remove("is-error");
+          status.textContent = "Waking server…";
+          const started = Date.now();
+          try {
+            while (Date.now() - started < 90000) {
+              if (navigator.onLine === false) {
+                setFailed("You appear to be offline. Check your connection and try again.");
+                return;
+              }
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 10000);
+              try {
+                const response = await fetch(probeOrigin + "/api/ready", {
+                  method: "GET", mode: "cors", cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal
+                });
+                if (response.ok) {
+                  const result = await response.json();
+                  if (result && result.ready === true) { clearTimeout(timer); resume(); return; }
+                }
+              } catch {}
+              clearTimeout(timer);
+              if (Date.now() - started >= 90000) break;
+              status.textContent = "Still starting up…";
+              await new Promise((resolve) => setTimeout(resolve, 2400));
+            }
+            setFailed("ChessWink is taking longer than expected.");
+          } finally {
+            isChecking = false;
+          }
+        };
+        retry.addEventListener("click", () => {
+          if (retry.dataset.continue === "true") {
+            try { sessionStorage.removeItem(key); } catch {}
+            location.replace(target);
+            return;
+          }
+          void check();
+        });
+        void check();
+      })();
+    </script>
+  </body>
+</html>

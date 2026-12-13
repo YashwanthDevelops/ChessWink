@@ -2494,8 +2494,8 @@ progress::-moz-progress-bar {
     border-radius: 20px;
   }
   .review-summary .timeline {
-    height: 64px;
-    margin-block: 10px 18px;
+    height: 92px;
+    margin: 0;
   }
   .status-line strong {
     font-size: 16px;

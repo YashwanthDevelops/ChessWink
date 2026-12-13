@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createRoom } from "@/lib/roomStore";
+import { corsHeaders, corsPreflight } from "@/lib/cors";
 
 const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 15;
@@ -23,13 +24,18 @@ function isRateLimited(ip: string): boolean {
   return false;
 }
 
+export function OPTIONS(req: Request) {
+  return corsPreflight(req);
+}
+
 export async function POST(req: Request) {
+  const headers = corsHeaders(req);
   const forwarded = req.headers.get("x-forwarded-for");
   const ip = forwarded?.split(",")[0]?.trim() || "local";
   if (isRateLimited(ip)) {
     return NextResponse.json(
       { error: "Too many matches created. Please wait a minute." },
-      { status: 429 },
+      { status: 429, headers },
     );
   }
 
@@ -44,8 +50,11 @@ export async function POST(req: Request) {
       incSec: Number(body.incSec ?? 2),
       timeControlLabel: String(body.timeControlLabel ?? "3 + 2"),
     });
-    return NextResponse.json(created, { status: 201 });
+    return NextResponse.json(created, { status: 201, headers });
   } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request" },
+      { status: 400, headers },
+    );
   }
 }

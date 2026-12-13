@@ -3,6 +3,8 @@
  * Zero external MP3 dependencies · <2ms trigger latency · Offline ready
  */
 
+import { triggerHaptic } from "./native";
+
 export type ChessSoundEffect =
   | "move"
   | "capture"
@@ -126,6 +128,14 @@ class SoundEngine {
   }
 
   public play(effect: ChessSoundEffect) {
+    if (effect === "move" || effect === "castle") triggerHaptic("move");
+    else if (effect === "capture") triggerHaptic("capture");
+    else if (effect === "check") triggerHaptic("check");
+    else if (effect === "brilliant" || effect === "best" || effect === "victory")
+      triggerHaptic("success");
+    else if (effect === "blunder" || effect === "lowTime")
+      triggerHaptic("warning");
+
     if ((effect === "move" || effect === "castle") && !this.moveSounds) return;
     if (effect === "capture" && !this.captureSounds) return;
     const ctx = this.getContext();

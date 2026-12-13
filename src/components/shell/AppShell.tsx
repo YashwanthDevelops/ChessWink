@@ -40,7 +40,8 @@ export function Brand() {
 export function AppShell({ children }: { children: ReactNode }) {
   const [panel, setPanel] = useState(""),
     [tourOpen, setTourOpen] = useState(false),
-    path = usePathname(),
+    rawPath = usePathname(),
+    path = rawPath !== "/" ? rawPath.replace(/\/+$/, "") : "/",
     s = useDesignStore();
 
   useEffect(() => {
@@ -131,10 +132,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function PersistentShellInner({ children }: { children: ReactNode }) {
-  const path = usePathname();
+  const rawPath = usePathname();
+  const path = rawPath !== "/" ? rawPath.replace(/\/+$/, "") : "/";
   const params = useSearchParams();
   const isFullBleed =
     path.startsWith("/play") ||
+    path.startsWith("/friends/room") ||
     (path === "/games" && Boolean(params.get("review")));
 
   if (isFullBleed) return <>{children}</>;

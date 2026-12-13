@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { MotionConfig, useReducedMotion } from "motion/react";
 import { useDesignStore } from "@/store/useDesignStore";
 import { localDay } from "@/lib/game";
+import { initNativeShell, isNativeApp } from "@/lib/native";
 import { ChessWinkLoading } from "@/components/shell/ChessWinkLoading";
 export function useEffectiveReducedMotion() {
   const os = useReducedMotion();
@@ -29,11 +30,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
   useEffect(() => {
-    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator))
-      return;
+    const cleanupNative = initNativeShell();
+    if (
+      isNativeApp() ||
+      process.env.NODE_ENV !== "production" ||
+      !("serviceWorker" in navigator)
+    )
+      return cleanupNative;
     void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       // The app remains usable if browser storage or service workers are disabled.
     });
+    return cleanupNative;
   }, []);
   useEffect(() => {
     document.documentElement.dataset.boardTheme = theme;

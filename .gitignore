@@ -1,6 +1,7 @@
 node_modules/
 .next/
 out/
+.mobile-build-stash/
 .env*
 .chesswink/
 .audit-*/

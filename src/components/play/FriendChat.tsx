@@ -1,5 +1,6 @@
 "use client";
 
+import { apiUrl } from "@/lib/api";
 import {
   useCallback,
   useEffect,
@@ -89,7 +90,7 @@ function useThread({ room, seatToken, connected }: Props) {
   );
   const request = useCallback(
     async (draft?: Draft, signal?: AbortSignal) => {
-      const response = await fetch("/api/rooms/" + code + "/chat", {
+      const response = await fetch(apiUrl("/api/rooms/" + code + "/chat"), {
         method: draft ? "POST" : "GET",
         signal,
         cache: "no-store",

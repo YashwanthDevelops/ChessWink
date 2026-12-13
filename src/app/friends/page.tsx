@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react";
 import { TIME_PRESETS } from "@/lib/tokens";
 import { soundEngine } from "@/lib/sound";
+import { apiUrl, friendRoomHref } from "@/lib/api";
 import { useDesignStore } from "@/store/useDesignStore";
 
 export default function FriendsPage() {
@@ -53,7 +54,7 @@ export default function FriendsPage() {
       : activePreset.label;
 
     try {
-      const res = await fetch("/api/rooms", {
+      const res = await fetch(apiUrl("/api/rooms"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -81,7 +82,7 @@ export default function FriendsPage() {
         // ignore storage quota errors
       }
 
-      router.push(`/play/${data.room.code}`);
+      router.push(friendRoomHref(data.room.code));
     } catch {
       setError("Network error creating match room");
       setCreating(false);
@@ -98,7 +99,7 @@ export default function FriendsPage() {
     soundEngine.play("click");
     const cleanName = nameInput.trim() || "Friend";
     setDisplayName(cleanName);
-    router.push(`/play/${cleaned}`);
+    router.push(friendRoomHref(cleaned));
   };
 
   return (

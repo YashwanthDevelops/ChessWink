@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { corsHeaders, corsPreflight } from "@/lib/cors";
 import {
   applyRoomAction,
   applyRoomMove,
@@ -7,25 +8,31 @@ import {
   toPublicSnapshot,
 } from "@/lib/roomStore";
 
+export function OPTIONS(req: Request) {
+  return corsPreflight(req);
+}
+
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ code: string }> },
 ) {
+  const headers = corsHeaders(req);
   const { code } = await context.params;
   const room = getRoom(code);
   if (!room) {
     return NextResponse.json(
       { error: "Match room not found" },
-      { status: 404 },
+      { status: 404, headers },
     );
   }
-  return NextResponse.json({ room: toPublicSnapshot(room) });
+  return NextResponse.json({ room: toPublicSnapshot(room) }, { headers });
 }
 
 export async function POST(
   req: Request,
   context: { params: Promise<{ code: string }> },
 ) {
+  const headers = corsHeaders(req);
   const { code } = await context.params;
   try {
     const body = await req.json();
@@ -35,10 +42,10 @@ export async function POST(
       if (!res) {
         return NextResponse.json(
           { error: "Match room not found" },
-          { status: 404 },
+          { status: 404, headers },
         );
       }
-      return NextResponse.json(res);
+      return NextResponse.json(res, { headers });
     }
 
     if (body.type === "move") {
@@ -52,9 +59,12 @@ export async function POST(
           typeof body.clientRttMs === "number" ? body.clientRttMs : undefined,
       });
       if (!res.ok) {
-        return NextResponse.json({ error: res.error }, { status: 400 });
+        return NextResponse.json(
+          { error: res.error },
+          { status: 400, headers },
+        );
       }
-      return NextResponse.json(res);
+      return NextResponse.json(res, { headers });
     }
 
     if (body.type === "action") {
@@ -65,16 +75,19 @@ export async function POST(
         emote: typeof body.emote === "string" ? body.emote : undefined,
       });
       if (!res.ok) {
-        return NextResponse.json({ error: res.error }, { status: 400 });
+        return NextResponse.json(
+          { error: res.error },
+          { status: 400, headers },
+        );
       }
-      return NextResponse.json(res);
+      return NextResponse.json(res, { headers });
     }
 
     return NextResponse.json(
       { error: "Unknown request type" },
-      { status: 400 },
+      { status: 400, headers },
     );
   } catch {
-    return NextResponse.json({ error: "Bad request" }, { status: 400 });
+    return NextResponse.json({ error: "Bad request" }, { status: 400, headers });
   }
 }

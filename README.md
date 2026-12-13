@@ -167,6 +167,22 @@ docker run -p 3000:3000 -e CHESSWINK_ROOM_DIR=/tmp/chesswink chesswink
 
 ---
 
+## 📱 Android App (Capacitor — Offline-First)
+
+ChessWink ships with a **Capacitor Android project** (`android/`, `capacitor.config.ts`) wrapping the exact ChessWink mobile UI with native haptics, hardware back-button handling, dark `#141416` status bar & splash screen, and bundled offline **Maia 3 + Stockfish 19** engines. Bots, puzzles, endgame drills, and full-game review work completely offline; **Play with Friend** rooms connect to `https://chesswink.onrender.com`.
+
+### Build a Downloadable APK via GitHub Actions (No Local Android SDK Required)
+1. Open your repository on GitHub → **Actions** → **Build Android APK** → **Run workflow**.
+2. Download the `ChessWink-android-debug` artifact (`app-debug.apk`) and install it on your Android device.
+
+### Build & Run Locally with Android Studio
+```bash
+pnpm mobile:sync       # Exports static offline bundle to ./out and syncs into ./android
+npx cap open android   # Opens ./android in Android Studio (Build → Build APK or Run)
+```
+
+---
+
 ## ⌨️ Controls & Accessibility
 
 - **Move pieces:** Click/tap two squares, drag & drop, or premove while waiting for your opponent.

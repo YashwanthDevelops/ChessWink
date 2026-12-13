@@ -1,6 +1,11 @@
 import { getRoom, subscribeRoom, toPublicSnapshot } from "@/lib/roomStore";
+import { corsHeaders, corsPreflight } from "@/lib/cors";
 
 export const dynamic = "force-dynamic";
+
+export function OPTIONS(req: Request) {
+  return corsPreflight(req);
+}
 
 export async function GET(
   req: Request,
@@ -9,7 +14,10 @@ export async function GET(
   const { code } = await context.params;
   const room = getRoom(code);
   if (!room) {
-    return new Response("Room not found", { status: 404 });
+    return new Response("Room not found", {
+      status: 404,
+      headers: corsHeaders(req),
+    });
   }
 
   const encoder = new TextEncoder();
@@ -58,6 +66,7 @@ export async function GET(
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
+      ...corsHeaders(req),
     },
   });
 }

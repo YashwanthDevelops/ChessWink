@@ -1,9 +1,13 @@
 import { getRoomChat, postRoomChat } from "@/lib/roomStore";
+import { corsHeaders, corsPreflight } from "@/lib/cors";
 
 export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ code: string }> };
-const headers = { "Cache-Control": "private, no-store" };
+
+function responseHeaders(request: Request) {
+  return { "Cache-Control": "private, no-store", ...corsHeaders(request) };
+}
 
 function seatToken(request: Request) {
   return /^Bearer (\S+)$/i.exec(
@@ -11,32 +15,40 @@ function seatToken(request: Request) {
   )?.[1];
 }
 
-function failure(error: string, status: number) {
-  return Response.json({ error }, { status, headers });
+function failure(request: Request, error: string, status: number) {
+  return Response.json({ error }, { status, headers: responseHeaders(request) });
 }
 
-function response(result: ReturnType<typeof getRoomChat>) {
-  if (!result.ok) return failure(result.error, result.status);
+function response(request: Request, result: ReturnType<typeof getRoomChat>) {
+  if (!result.ok) return failure(request, result.error, result.status);
   const { matchId, chatRevision, messages } = result;
-  return Response.json({ matchId, chatRevision, messages }, { headers });
+  return Response.json(
+    { matchId, chatRevision, messages },
+    { headers: responseHeaders(request) },
+  );
+}
+
+export function OPTIONS(request: Request) {
+  return corsPreflight(request);
 }
 
 export async function GET(request: Request, { params }: RouteContext) {
   const token = seatToken(request);
-  if (!token) return failure("Seat token required", 401);
+  if (!token) return failure(request, "Seat token required", 401);
   const { code } = await params;
-  return response(getRoomChat(code, token));
+  return response(request, getRoomChat(code, token));
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
   const token = seatToken(request);
-  if (!token) return failure("Seat token required", 401);
+  if (!token) return failure(request, "Seat token required", 401);
   const { code } = await params;
   const body: unknown = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body))
-    return failure("Invalid request body", 400);
+    return failure(request, "Invalid request body", 400);
   const { matchId, clientId, text } = body as Record<string, unknown>;
   return response(
+    request,
     postRoomChat({ code, seatToken: token, matchId, clientId, text }),
   );
 }

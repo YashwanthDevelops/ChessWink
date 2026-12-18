@@ -366,6 +366,7 @@ function create(params: {
   blackBaseSec: number;
   incSec: number;
   timeControlLabel: string;
+  seatToken?: string;
 }): { room: PublicRoomSnapshot; seatToken: string; color: "w" | "b" } {
   let code = genCode();
   while (load(code)) code = genCode();
@@ -379,7 +380,10 @@ function create(params: {
           ? "w"
           : "b";
 
-  const token = genToken();
+  const token =
+    params.seatToken && /^[a-f0-9]{16,64}$/i.test(params.seatToken)
+      ? params.seatToken
+      : genToken();
   const player: RoomPlayer = {
     token,
     name: params.creatorName.trim().slice(0, 20) || "Player 1",

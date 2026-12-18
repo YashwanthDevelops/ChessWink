@@ -13,6 +13,7 @@ import {
   getMaintenanceConfig,
   recordAdminEvent,
 } from "@/lib/serverAdmin";
+import { listTournaments } from "@/lib/tournamentStore";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,7 @@ export function GET(req: Request) {
       announcement: getGlobalAnnouncement(),
       maintenance: getMaintenanceConfig(),
       events: getAdminEvents(),
+      tournaments: listTournaments(),
       rooms,
     },
     { headers: NO_STORE },

@@ -26,6 +26,7 @@ import {
   SignOut,
   SlidersHorizontal,
   Trash,
+  Trophy,
   UsersThree,
   Warning,
   XCircle,
@@ -38,6 +39,7 @@ import type {
   KeepAlivePingEntry,
   MaintenanceConfig,
 } from "@/lib/serverAdmin";
+import type { PublicTournamentSnapshot } from "@/lib/tournamentStore";
 
 interface AdminOverview {
   serverNow: number;
@@ -67,10 +69,11 @@ interface AdminOverview {
   announcement: GlobalAnnouncement | null;
   maintenance: MaintenanceConfig;
   events: AdminEventEntry[];
+  tournaments?: PublicTournamentSnapshot[];
   rooms: AdminRoomSummary[];
 }
 
-type AdminTab = "rooms" | "controls" | "keepalive" | "database";
+type AdminTab = "rooms" | "tournaments" | "controls" | "keepalive" | "database";
 
 function formatUptime(sec: number): string {
   const d = Math.floor(sec / 86400);
@@ -156,6 +159,12 @@ export function AdminDashboard() {
   const [eventFilter, setEventFilter] = React.useState<
     "all" | "room" | "admin" | "security" | "system"
   >("all");
+
+  // Create tournament form
+  const [trnName, setTrnName] = React.useState("Friday Night Blitz");
+  const [trnSize, setTrnSize] = React.useState<4 | 8 | 16>(4);
+  const [trnTc, setTrnTc] = React.useState("180:2:3 + 2");
+  const [trnAutoStart, setTrnAutoStart] = React.useState(true);
 
   const [origin, setOrigin] = React.useState("");
   React.useEffect(() => {
@@ -399,6 +408,82 @@ export function AdminDashboard() {
         await loadRooms(true);
       } else {
         flash("Could not create room.");
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleCreateTournament = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const [baseStr, incStr, label] = trnTc.split(":");
+    setBusyKey("createTrn");
+    try {
+      const res = await fetch("/api/admin/tournaments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trnName.trim() || "ChessWink Knockout",
+          size: trnSize,
+          whiteBaseSec: Number(baseStr) || 180,
+          incSec: Number(incStr) || 2,
+          timeControlLabel: label || "3 + 2",
+          autoStart: trnAutoStart,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        tournament?: PublicTournamentSnapshot;
+      };
+      if (res.ok && json.tournament) {
+        const joinUrl = `${window.location.origin}/tournament/${json.tournament.code}`;
+        await copyText(
+          `trn:${json.tournament.code}`,
+          joinUrl,
+          `tournament link ${formatCode(json.tournament.code)}`,
+        );
+        await loadRooms(true);
+      } else {
+        flash("Could not create tournament.");
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const postTournamentAction = async (
+    code: string,
+    key: string,
+    payload: Record<string, unknown>,
+    successMsg: string,
+  ) => {
+    setBusyKey(key);
+    try {
+      const res = await fetch(`/api/admin/tournaments/${code}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) {
+        flash(successMsg);
+        await loadRooms(true);
+      } else {
+        flash(json.error ?? "Tournament action failed.");
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDeleteTournament = async (code: string) => {
+    setBusyKey(`delTrn:${code}`);
+    try {
+      const res = await fetch(`/api/admin/tournaments/${code}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        flash(`Deleted tournament ${formatCode(code)}.`);
+        await loadRooms(true);
       }
     } finally {
       setBusyKey(null);
@@ -680,6 +765,7 @@ export function AdminDashboard() {
         {(
           [
             ["rooms", "Live Rooms", UsersThree],
+            ["tournaments", "Tournaments", Trophy],
             ["controls", "Broadcast & Maintenance", Megaphone],
             ["keepalive", "24/7 Keep-Alive", Heartbeat],
             ["database", "Database & Audit Log", Database],
@@ -1130,6 +1216,279 @@ export function AdminDashboard() {
                         <pre className="text-xs font-mono text-[#d4d3de] whitespace-pre-wrap break-words m-0 max-h-44 overflow-y-auto">
                           {room.pgn || "(No moves played yet)"}
                         </pre>
+                      </div>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* TAB 2: TOURNAMENTS (LOBBY + KNOCKOUT BRACKET) */}
+      {tab === "tournaments" && (
+        <section className="space-y-4">
+          <form
+            onSubmit={handleCreateTournament}
+            className="rounded-2xl bg-[#16161d] border border-white/10 p-5 space-y-4"
+          >
+            <div className="flex items-center gap-2">
+              <Trophy size={18} weight="bold" className="text-amber-400" />
+              <h2 className="text-base font-bold m-0">
+                Create Knockout Tournament Lobby
+              </h2>
+            </div>
+            <p className="text-xs text-[#9c9ba8] m-0">
+              Share one link. Players join the lobby with their name, and the
+              bracket auto-allocates and starts the moment slots fill.
+            </p>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="space-y-1 flex-1 min-w-[180px]">
+                <span className="block text-[11px] text-[#9c9ba8]">
+                  Tournament name
+                </span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={trnName}
+                  onChange={(e) => setTrnName(e.target.value)}
+                  className="w-full rounded-xl bg-[#0e0e13] border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-emerald-400"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[11px] text-[#9c9ba8]">
+                  Bracket size
+                </span>
+                <select
+                  value={trnSize}
+                  onChange={(e) =>
+                    setTrnSize(Number(e.target.value) as 4 | 8 | 16)
+                  }
+                  className="rounded-xl bg-[#0e0e13] border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                >
+                  <option value={4}>4 Players (Semis → Final)</option>
+                  <option value={8}>8 Players (QF → SF → Final)</option>
+                  <option value={16}>16 Players (R16 → Final)</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[11px] text-[#9c9ba8]">
+                  Time control
+                </span>
+                <select
+                  value={trnTc}
+                  onChange={(e) => setTrnTc(e.target.value)}
+                  className="rounded-xl bg-[#0e0e13] border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                >
+                  <option value="60:0:1 + 0">1 + 0 (Bullet)</option>
+                  <option value="180:2:3 + 2">3 + 2 (Blitz)</option>
+                  <option value="300:0:5 + 0">5 + 0 (Blitz)</option>
+                  <option value="600:0:10 + 0">10 + 0 (Rapid)</option>
+                  <option value="900:10:15 + 10">15 + 10 (Classical)</option>
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs text-[#c7c6d1] pb-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trnAutoStart}
+                  onChange={(e) => setTrnAutoStart(e.target.checked)}
+                />
+                Auto-start when full
+              </label>
+              <button
+                type="submit"
+                disabled={busyKey === "createTrn"}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#17D674] text-[#071a0e] hover:brightness-105 disabled:opacity-50 cursor-pointer"
+              >
+                <Plus size={14} weight="bold" />
+                Create &amp; copy join link
+              </button>
+            </div>
+          </form>
+
+          <div className="space-y-3">
+            {!(data?.tournaments ?? []).length ? (
+              <div className="rounded-2xl bg-[#16161d] border border-white/10 p-8 text-center text-sm text-[#9c9ba8]">
+                No tournaments yet. Create one above to generate a live bracket
+                lobby.
+              </div>
+            ) : (
+              (data?.tournaments ?? []).map((t) => {
+                const drawMatches = t.rounds.flatMap((r) =>
+                  r.matches
+                    .filter((m) => m.status === "draw_tiebreak")
+                    .map((m) => ({ roundLabel: r.label, match: m })),
+                );
+                const joinUrl = origin
+                  ? `${origin}/tournament/${t.code}`
+                  : `/tournament/${t.code}`;
+
+                return (
+                  <article
+                    key={t.code}
+                    className="rounded-2xl bg-[#16161d] border border-white/10 p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-bold text-sm text-white">
+                            {formatCode(t.code)}
+                          </span>
+                          <span className="font-bold text-sm text-[#f6f6f9]">
+                            {t.name}
+                          </span>
+                          <span
+                            className={`text-[11px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                              t.status === "active"
+                                ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/30"
+                                : t.status === "completed"
+                                  ? "bg-amber-500/15 text-amber-300 border-amber-400/30"
+                                  : "bg-sky-500/15 text-sky-300 border-sky-400/30"
+                            }`}
+                          >
+                            {t.status === "lobby"
+                              ? `Lobby ${t.players.length}/${t.size}`
+                              : t.status === "completed"
+                                ? `Champion: ${t.championName ?? "—"}`
+                                : "Live Bracket"}
+                          </span>
+                        </div>
+                        <div className="text-xs text-[#9c9ba8]">
+                          {t.size}-Player Knockout · {t.timeControlLabel} ·{" "}
+                          {t.players.length} joined
+                          {t.players.length > 0 &&
+                            ` (${t.players.map((p) => p.name).join(", ")})`}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link
+                          href={`/tournament/${t.code}`}
+                          target="_blank"
+                          prefetch={false}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#17D674] text-[#071a0e]"
+                        >
+                          <Trophy size={13} weight="bold" />
+                          Open Bracket
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void copyText(
+                              `trn:${t.code}`,
+                              joinUrl,
+                              `tournament ${formatCode(t.code)}`,
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-white/10 border border-white/10 cursor-pointer"
+                        >
+                          {copiedKey === `trn:${t.code}` ? (
+                            <Check size={13} weight="bold" />
+                          ) : (
+                            <Copy size={13} weight="bold" />
+                          )}
+                          Copy Link
+                        </button>
+                        {t.status === "lobby" && t.players.length >= 2 && (
+                          <button
+                            type="button"
+                            disabled={busyKey === `startTrn:${t.code}`}
+                            onClick={() =>
+                              void postTournamentAction(
+                                t.code,
+                                `startTrn:${t.code}`,
+                                { action: "start" },
+                                `Started tournament ${formatCode(t.code)}!`,
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-200 cursor-pointer"
+                          >
+                            <PlayCircle size={13} weight="bold" />
+                            Start Now
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busyKey === `delTrn:${t.code}`}
+                          onClick={() => void handleDeleteTournament(t.code)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 border border-red-400/25 text-red-300 cursor-pointer"
+                        >
+                          <Trash size={13} weight="bold" />
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+
+                    {drawMatches.length > 0 && (
+                      <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 p-3 space-y-2">
+                        <div className="text-xs font-bold text-amber-200">
+                          Draw Tiebreak Required
+                        </div>
+                        {drawMatches.map(({ roundLabel, match }) => (
+                          <div
+                            key={match.id}
+                            className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                          >
+                            <span>
+                              {roundLabel} ({match.id}):{" "}
+                              <strong>{match.whiteName}</strong> vs{" "}
+                              <strong>{match.blackName}</strong> ended in a draw
+                            </span>
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void postTournamentAction(
+                                    t.code,
+                                    `tb:${t.code}:${match.id}`,
+                                    { action: "tiebreak", matchId: match.id },
+                                    `Spawned tiebreak room for ${match.id}.`,
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-md font-bold bg-amber-400 text-[#1b1200] cursor-pointer"
+                              >
+                                Launch Tiebreak
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void postTournamentAction(
+                                    t.code,
+                                    `aw:${t.code}:${match.id}:w`,
+                                    {
+                                      action: "award",
+                                      matchId: match.id,
+                                      side: "w",
+                                    },
+                                    `Awarded ${match.id} to ${match.whiteName}.`,
+                                  )
+                                }
+                                className="px-2 py-1 rounded-md bg-white/10 hover:bg-white/15 cursor-pointer"
+                              >
+                                Advance {match.whiteName}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void postTournamentAction(
+                                    t.code,
+                                    `aw:${t.code}:${match.id}:b`,
+                                    {
+                                      action: "award",
+                                      matchId: match.id,
+                                      side: "b",
+                                    },
+                                    `Awarded ${match.id} to ${match.blackName}.`,
+                                  )
+                                }
+                                className="px-2 py-1 rounded-md bg-white/10 hover:bg-white/15 cursor-pointer"
+                              >
+                                Advance {match.blackName}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </article>

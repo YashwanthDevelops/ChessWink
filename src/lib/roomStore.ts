@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Chess, type Square } from "chess.js";
@@ -1189,4 +1189,142 @@ export function adminPurgeFinishedRooms(): number {
       .run();
     return Number(res.changes ?? 0);
   });
+}
+
+export function adminSettleRoom(
+  rawCode: string,
+  winner: "w" | "b" | "draw",
+  reason?: string,
+): boolean {
+  return atomic(() => {
+    const room = load(rawCode);
+    if (!room) return false;
+    room.status = "finished";
+    room.winner = winner;
+    room.termination =
+      reason?.trim().slice(0, 60) ||
+      (winner === "draw"
+        ? "Declared draw by admin"
+        : winner === "w"
+          ? "White awarded win by admin"
+          : "Black awarded win by admin");
+    room.turnStartedAt = null;
+    room.drawOfferFrom = null;
+    recordFinishedMatch(room);
+    broadcast(room);
+    return true;
+  });
+}
+
+export function adminAddClockTime(
+  rawCode: string,
+  side: "w" | "b",
+  seconds: number,
+): boolean {
+  const safeSec = Math.max(5, Math.min(3600, Math.round(seconds)));
+  return atomic(() => {
+    const room = load(rawCode);
+    if (!room || room.status === "finished") return false;
+    const now = Date.now();
+    if (room.status === "playing") syncClocks(room, now);
+    if (side === "w") room.whiteMs += safeSec * 1000;
+    else room.blackMs += safeSec * 1000;
+    broadcast(room);
+    return true;
+  });
+}
+
+export function adminGetRoomChat(rawCode: string): ChatMessage[] | null {
+  const room = load(rawCode);
+  if (!room) return null;
+  return [...(room.chatMessages ?? [])];
+}
+
+export function adminClearRoomChat(rawCode: string): boolean {
+  return atomic(() => {
+    const room = load(rawCode);
+    if (!room) return false;
+    room.chatMessages = [];
+    room.chatClientIds = [];
+    room.chatRevision = (room.chatRevision ?? 0) + 1;
+    broadcast(room);
+    return true;
+  });
+}
+
+export function adminPruneStaleWaitingRooms(olderThanMinutes = 60): number {
+  const cutoff = Date.now() - Math.max(1, olderThanMinutes) * 60_000;
+  return atomic(() => {
+    const rows = database()
+      .prepare(
+        "SELECT code FROM rooms WHERE json_extract(body,'$.status')='waiting' AND updated < ?",
+      )
+      .all(cutoff);
+    for (const row of rows) {
+      const code = String(row.code);
+      clearTimeout(timers.get(code));
+      timers.delete(code);
+    }
+    const res = database()
+      .prepare(
+        "DELETE FROM rooms WHERE json_extract(body,'$.status')='waiting' AND updated < ?",
+      )
+      .run(cutoff);
+    return Number(res.changes ?? 0);
+  });
+}
+
+export function adminGetDatabaseStats() {
+  const dir =
+    process.env.CHESSWINK_ROOM_DIR || join(process.cwd(), ".chesswink");
+  const dbPath = join(dir, "rooms.sqlite");
+  let sizeBytes = 0;
+  try {
+    sizeBytes = statSync(dbPath).size;
+  } catch {
+    sizeBytes = 0;
+  }
+  const rows = database().prepare("SELECT body FROM rooms").all();
+  let totalRooms = 0;
+  let playing = 0;
+  let waiting = 0;
+  let finished = 0;
+  let totalChatMessages = 0;
+  let totalReviews = 0;
+  for (const row of rows) {
+    try {
+      const room = JSON.parse(String(row.body)) as MultiplayerRoom;
+      totalRooms += 1;
+      if (room.status === "playing") playing += 1;
+      else if (room.status === "waiting") waiting += 1;
+      else finished += 1;
+      totalChatMessages += room.chatMessages?.length ?? 0;
+      totalReviews += Object.keys(room.reviews ?? {}).length;
+    } catch {
+      // skip malformed row
+    }
+  }
+  return {
+    dbPath,
+    sizeBytes,
+    totalRooms,
+    playing,
+    waiting,
+    finished,
+    totalChatMessages,
+    totalReviews,
+  };
+}
+
+export function adminVacuumDatabase(): void {
+  database().exec("VACUUM;");
+}
+
+export function adminExportRoomsBackup() {
+  return {
+    exportedAt: new Date().toISOString(),
+    app: "ChessWink",
+    stats: adminGetDatabaseStats(),
+    rooms: listAllRooms(),
+  };
 }

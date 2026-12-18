@@ -10,6 +10,7 @@ import {
   recordLoginFailure,
   verifyAdminPassword,
 } from "@/lib/adminAuth";
+import { recordAdminEvent } from "@/lib/serverAdmin";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,7 @@ export async function POST(req: Request) {
 
   if (!verifyAdminPassword(password)) {
     recordLoginFailure(ip);
+    recordAdminEvent("security", "Failed Super Admin login attempt", `IP: ${ip}`);
     return Response.json(
       { error: "Incorrect password" },
       { status: 401, headers: NO_STORE },
@@ -79,6 +81,8 @@ export async function POST(req: Request) {
     );
   }
 
+  recordAdminEvent("security", "Super Admin signed in", `IP: ${ip}`);
+
   return Response.json(
     { authenticated: true },
     {
@@ -91,6 +95,7 @@ export async function POST(req: Request) {
 }
 
 export function DELETE() {
+  recordAdminEvent("security", "Super Admin signed out");
   return Response.json(
     { authenticated: false },
     {

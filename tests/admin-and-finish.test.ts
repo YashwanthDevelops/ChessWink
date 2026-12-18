@@ -20,10 +20,21 @@ import {
   POST as adminRoomsPost,
 } from "../src/app/api/admin/rooms/route";
 import {
+  GET as adminRoomGet,
   POST as adminRoomPost,
   DELETE as adminRoomDelete,
 } from "../src/app/api/admin/rooms/[code]/route";
-import { createRoom, getRoom, joinRoom } from "../src/lib/roomStore";
+import { POST as adminConfigPost } from "../src/app/api/admin/config/route";
+import { GET as adminExportGet } from "../src/app/api/admin/export/route";
+import { GET as statusGet } from "../src/app/api/status/route";
+import { POST as roomsCreatePost } from "../src/app/api/rooms/route";
+import { GET as readyGet } from "../src/app/api/ready/route";
+import {
+  createRoom,
+  getRoom,
+  joinRoom,
+  postRoomChat,
+} from "../src/lib/roomStore";
 
 process.env.CHESSWINK_ROOM_DIR = mkdtempSync(
   join(tmpdir(), "chesswink-admin-"),
@@ -178,6 +189,162 @@ test("admin routes require signed cookie, list/close/delete/purge rooms, and nev
     // Logout clears cookie
     const logoutRes = await adminAuthDelete();
     assert.match(logoutRes.headers.get("set-cookie") ?? "", /Max-Age=0/);
+  } finally {
+    if (prev === undefined) delete process.env.CHESSWINK_ADMIN_SECRET;
+    else process.env.CHESSWINK_ADMIN_SECRET = prev;
+  }
+});
+
+test("super admin controls announcements, maintenance mode, deep moderation, keep-alive pings, and JSON backup", async () => {
+  const prev = process.env.CHESSWINK_ADMIN_SECRET;
+  process.env.CHESSWINK_ADMIN_SECRET = "owner-secret-key-9999";
+  try {
+    const token = createAdminSessionToken();
+    assert.ok(token);
+    const cookiePair = `${ADMIN_COOKIE_NAME}=${token}`;
+
+    // Publish global announcement & verify /api/status
+    const annRes = await adminConfigPost(
+      new Request("http://localhost/api/admin/config", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookiePair },
+        body: JSON.stringify({
+          action: "setAnnouncement",
+          text: "Weekend Blitz Live!",
+          tone: "warning",
+        }),
+      }),
+    );
+    assert.equal(annRes.status, 200);
+    const statusBody = await (
+      await statusGet(new Request("http://localhost/api/status"))
+    ).json();
+    assert.equal(statusBody.announcement.text, "Weekend Blitz Live!");
+    assert.equal(statusBody.announcement.tone, "warning");
+
+    // Enable maintenance mode -> POST /api/rooms returns 503
+    const maintOn = await adminConfigPost(
+      new Request("http://localhost/api/admin/config", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookiePair },
+        body: JSON.stringify({
+          action: "setMaintenance",
+          enabled: true,
+          message: "Deploying update",
+        }),
+      }),
+    );
+    assert.equal(maintOn.status, 200);
+    const blockedRoom = await roomsCreatePost(
+      new Request("http://localhost/api/rooms", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ creatorName: "Alice" }),
+      }),
+    );
+    assert.equal(blockedRoom.status, 503);
+    assert.equal((await blockedRoom.json()).error, "Deploying update");
+
+    // Disable maintenance mode & clear announcement
+    await adminConfigPost(
+      new Request("http://localhost/api/admin/config", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookiePair },
+        body: JSON.stringify({ action: "setMaintenance", enabled: false }),
+      }),
+    );
+    await adminConfigPost(
+      new Request("http://localhost/api/admin/config", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookiePair },
+        body: JSON.stringify({ action: "clearAnnouncement" }),
+      }),
+    );
+
+    // Deep moderation: addTime, chat inspect & clear, settle winner
+    const r = createRoom({
+      creatorName: "Yash",
+      side: "white",
+      whiteBaseSec: 180,
+      blackBaseSec: 180,
+      incSec: 2,
+      timeControlLabel: "3 + 2",
+    });
+    joinRoom(r.room.code, "Rohan");
+    postRoomChat({
+      code: r.room.code,
+      seatToken: r.seatToken,
+      matchId: r.room.matchId,
+      clientId: "c-1",
+      text: "gl hf",
+    });
+
+    const chatRes = await adminRoomGet(
+      new Request(`http://localhost/api/admin/rooms/${r.room.code}`, {
+        headers: { cookie: cookiePair },
+      }),
+      { params: Promise.resolve({ code: r.room.code }) },
+    );
+    assert.equal(chatRes.status, 200);
+    assert.equal((await chatRes.json()).chat.length, 1);
+
+    await adminRoomPost(
+      new Request(`http://localhost/api/admin/rooms/${r.room.code}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookiePair },
+        body: JSON.stringify({ action: "clearChat" }),
+      }),
+      { params: Promise.resolve({ code: r.room.code }) },
+    );
+    assert.equal(getRoom(r.room.code)?.chatMessages?.length, 0);
+
+    const beforeMs = getRoom(r.room.code)!.whiteMs;
+    await adminRoomPost(
+      new Request(`http://localhost/api/admin/rooms/${r.room.code}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookiePair },
+        body: JSON.stringify({ action: "addTime", side: "w", seconds: 60 }),
+      }),
+      { params: Promise.resolve({ code: r.room.code }) },
+    );
+    assert.ok(getRoom(r.room.code)!.whiteMs >= beforeMs + 59_000);
+
+    await adminRoomPost(
+      new Request(`http://localhost/api/admin/rooms/${r.room.code}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookiePair },
+        body: JSON.stringify({ action: "settle", winner: "w" }),
+      }),
+      { params: Promise.resolve({ code: r.room.code }) },
+    );
+    assert.equal(getRoom(r.room.code)?.status, "finished");
+    assert.equal(getRoom(r.room.code)?.winner, "w");
+
+    // Ready ping + JSON backup export never leaks seatToken
+    await readyGet(
+      new Request("http://localhost/api/ready", {
+        headers: { "user-agent": "ChessWink-KeepAlive-GHA/1.0" },
+      }),
+    );
+    const overview = await (
+      await adminRoomsGet(
+        new Request("http://localhost/api/admin/rooms", {
+          headers: { cookie: cookiePair },
+        }),
+      )
+    ).json();
+    assert.ok(overview.keepAlive.totalPings >= 1);
+    assert.equal(overview.keepAlive.recentPings[0].source, "GitHub Actions");
+
+    const exportRes = await adminExportGet(
+      new Request("http://localhost/api/admin/export", {
+        headers: { cookie: cookiePair },
+      }),
+    );
+    assert.equal(exportRes.status, 200);
+    const exportText = await exportRes.text();
+    assert.equal(exportText.includes(r.seatToken), false);
+    assert.equal(exportText.includes(r.room.code), true);
   } finally {
     if (prev === undefined) delete process.env.CHESSWINK_ADMIN_SECRET;
     else process.env.CHESSWINK_ADMIN_SECRET = prev;

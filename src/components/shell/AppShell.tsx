@@ -15,6 +15,7 @@ import {
 import { PlayModal } from "./PlayModal";
 import { Settings } from "./Settings";
 import { OnboardingTour } from "./OnboardingTour";
+import { AnnouncementBanner } from "./AnnouncementBanner";
 import { useDesignStore } from "@/store/useDesignStore";
 
 const links = [
@@ -114,6 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {prefs}
           </div>
         </header>
+        <AnnouncementBanner />
         {children}
       </main>
       <nav className="dock" aria-label="Mobile">

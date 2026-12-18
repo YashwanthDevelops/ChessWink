@@ -135,7 +135,7 @@ test("service worker falls back for an offline app navigation and ignores subres
 });
 
 test("readiness handler returns exact no-store cross-origin JSON", async () => {
-  const ready = GET();
+  const ready = GET(new Request("http://localhost/api/ready"));
   assert.equal(ready.status, 200);
   assert.deepEqual(await ready.json(), { ready: true });
   assert.match(ready.headers.get("Cache-Control") ?? "", /no-store/);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createRoom } from "@/lib/roomStore";
 import { corsHeaders, corsPreflight } from "@/lib/cors";
+import { getMaintenanceConfig, recordAdminEvent } from "@/lib/serverAdmin";
 
 const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 15;
@@ -52,6 +53,13 @@ export function OPTIONS(req: Request) {
 
 export async function POST(req: Request) {
   const headers = corsHeaders(req);
+  const maintenance = getMaintenanceConfig();
+  if (maintenance.enabled) {
+    return NextResponse.json(
+      { error: maintenance.message },
+      { status: 503, headers },
+    );
+  }
   if (isRateLimited(clientIp(req))) {
     return NextResponse.json(
       { error: "Too many matches created. Please wait a minute." },
@@ -86,6 +94,11 @@ export async function POST(req: Request) {
       incSec,
       timeControlLabel: String(body.timeControlLabel ?? "3 + 2"),
     });
+    recordAdminEvent(
+      "room",
+      `Room ${created.room.code} created`,
+      `${String(body.creatorName ?? "Player 1").slice(0, 20)} · ${created.room.timeControlLabel}`,
+    );
     return NextResponse.json(created, { status: 201, headers });
   } catch {
     return NextResponse.json(

@@ -1,0 +1,247 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgba(7, 8, 12, 0.76);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.card {
+  position: relative;
+  width: min(410px, 100%);
+  border-radius: 20px;
+  background: #14151b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 24px 72px rgba(0, 0, 0, 0.65),
+    0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  padding: 24px 24px 22px;
+  display: grid;
+  gap: 18px;
+  color: var(--ink, #f6f6f9);
+}
+
+.closeBtn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted, #9c9ba8);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.closeBtn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.header {
+  display: grid;
+  gap: 6px;
+  padding-right: 28px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #9c9ba8;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #17d674;
+  box-shadow: 0 0 0 3px rgba(23, 214, 116, 0.16);
+  flex-shrink: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: #f6f6f9;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #9c9ba8;
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.inputShell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px 6px 7px;
+  border-radius: 14px;
+  background: #0d0e13;
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background 0.16s ease;
+}
+
+.inputShell:focus-within {
+  border-color: rgba(23, 214, 116, 0.72);
+  box-shadow: 0 0 0 4px rgba(23, 214, 116, 0.12);
+  background: #0b0c10;
+}
+
+.avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #9c9ba8;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.avatarActive {
+  background: rgba(23, 214, 116, 0.14);
+  border-color: rgba(23, 214, 116, 0.34);
+  color: #5ef2a0;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #f6f6f9;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 6px 0;
+}
+
+.input::placeholder {
+  color: #676675;
+  font-weight: 400;
+}
+
+.counter {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: #676675;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  margin: -6px 0 0;
+  font-size: 12.5px;
+  color: #f87171;
+}
+
+.actions {
+  display: grid;
+  gap: 8px;
+}
+
+.submitBtn {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 0;
+  background: #17d674;
+  color: #071b10;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    filter 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.submitBtn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.submitBtn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.secondaryBtn {
+  width: 100%;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9c9ba8;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.secondaryBtn:hover {
+  color: #f6f6f9;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: 20px 18px 18px;
+    border-radius: 18px;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+}

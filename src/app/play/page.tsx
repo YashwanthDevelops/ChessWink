@@ -24,6 +24,11 @@ import {
   ChartLineUp,
 } from "@phosphor-icons/react";
 import { GameFinish, useMateReplay } from "@/components/play/GameFinish";
+import {
+  NamePromptModal,
+  isPlaceholderDisplayName,
+  useStoreHydrated,
+} from "@/components/play/NamePromptModal";
 import { TempoBoard, type BoardArrow } from "@/components/chess/TempoBoard";
 import { Sheet } from "@/components/ui/Sheet";
 import { Settings } from "@/components/shell/Settings";
@@ -165,6 +170,8 @@ function Game({
   const s = useDesignStore(),
     save = s.saveCompletedGame,
     persist = s.setActive;
+  const hydrated = useStoreHydrated();
+  const [namePromptDismissed, setNamePromptDismissed] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [ended, end] = useState<SavedGameRecord | null>(null),
     finished = useRef(false);
@@ -792,6 +799,24 @@ function Game({
           </div>
         </Sheet>
       )}
+      <NamePromptModal
+        open={
+          hydrated &&
+          !namePromptDismissed &&
+          !ended &&
+          isPlaceholderDisplayName(s.displayName)
+        }
+        eyebrow="CHESSWINK"
+        title="What should we call you?"
+        subtitle="Shown on your player bar and saved game reviews."
+        submitLabel="Start playing"
+        secondaryLabel="Continue as Guest"
+        onSubmit={(chosenName) => {
+          s.setDisplayName(chosenName);
+          setNamePromptDismissed(true);
+        }}
+        onDismiss={() => setNamePromptDismissed(true)}
+      />
     </div>
   );
 }

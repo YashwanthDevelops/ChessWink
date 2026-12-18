@@ -14,6 +14,10 @@ import { TIME_PRESETS } from "@/lib/tokens";
 import { soundEngine } from "@/lib/sound";
 import { apiUrl, friendRoomHref } from "@/lib/api";
 import { useDesignStore } from "@/store/useDesignStore";
+import {
+  NamePromptModal,
+  isPlaceholderDisplayName,
+} from "@/components/play/NamePromptModal";
 
 export default function FriendsPage() {
   const router = useRouter();
@@ -21,7 +25,12 @@ export default function FriendsPage() {
   const setDisplayName = useDesignStore((s) => s.setDisplayName);
 
   const [tab, setTab] = React.useState<"create" | "join">("create");
-  const [nameInput, setNameInput] = React.useState(displayName);
+  const [nameInput, setNameInput] = React.useState(() =>
+    isPlaceholderDisplayName(displayName) ? "" : displayName,
+  );
+  const [namePromptAction, setNamePromptAction] = React.useState<
+    { kind: "create" } | { kind: "join"; code: string } | null
+  >(null);
   const [selectedTc, setSelectedTc] = React.useState("3+2");
   const [side, setSide] = React.useState<"white" | "random" | "black">(
     "random",
@@ -37,19 +46,19 @@ export default function FriendsPage() {
   const [joinError, setJoinError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    setNameInput(displayName);
+    setNameInput(isPlaceholderDisplayName(displayName) ? "" : displayName);
   }, [displayName]);
 
   const activePreset =
     TIME_PRESETS.find((t) => t.id === selectedTc) ?? TIME_PRESETS[3];
 
-  const handleCreate = async () => {
+  const createRoomWithName = async (cleanName: string) => {
     setCreateError(null);
     setCreating(true);
     soundEngine.play("click");
 
-    const cleanName = nameInput.trim() || "Player 1";
     setDisplayName(cleanName);
+    setNameInput(cleanName);
 
     const safeWhiteMins = Math.max(1, Math.min(60, Math.round(whiteMins || 1)));
     const safeBlackMins = Math.max(1, Math.min(60, Math.round(blackMins || 1)));
@@ -97,6 +106,16 @@ export default function FriendsPage() {
     }
   };
 
+  const handleCreate = () => {
+    setCreateError(null);
+    if (isPlaceholderDisplayName(nameInput)) {
+      soundEngine.play("click");
+      setNamePromptAction({ kind: "create" });
+      return;
+    }
+    void createRoomWithName(nameInput.trim());
+  };
+
   const extractRoomCode = (raw: string) => {
     const trimmed = raw.trim();
     const urlMatch =
@@ -115,7 +134,11 @@ export default function FriendsPage() {
       return;
     }
     soundEngine.play("click");
-    const cleanName = nameInput.trim() || "Friend";
+    if (isPlaceholderDisplayName(nameInput)) {
+      setNamePromptAction({ kind: "join", code: cleaned });
+      return;
+    }
+    const cleanName = nameInput.trim();
     setDisplayName(cleanName);
     router.push(friendRoomHref(cleaned));
   };
@@ -166,7 +189,7 @@ export default function FriendsPage() {
               maxLength={20}
               value={nameInput}
               onChange={(e) => setNameInput(e.target.value)}
-              placeholder="Player 1"
+              placeholder="Enter your name"
             />
           </label>
 
@@ -311,7 +334,7 @@ export default function FriendsPage() {
                 maxLength={20}
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Friend"
+                placeholder="Enter your name"
               />
             </label>
             <label className="field">
@@ -360,6 +383,42 @@ export default function FriendsPage() {
           </div>
         </div>
       </div>
+
+      <NamePromptModal
+        open={namePromptAction !== null}
+        eyebrow={
+          namePromptAction?.kind === "join"
+            ? `JOIN MATCH · ${namePromptAction.code.slice(0, 3)}–${namePromptAction.code.slice(3)}`
+            : "NEW FRIEND MATCH"
+        }
+        title={
+          namePromptAction?.kind === "join"
+            ? "Enter your name to join"
+            : "What should your friend see?"
+        }
+        subtitle={
+          namePromptAction?.kind === "join"
+            ? "Shown to your opponent on the board and in game review."
+            : "Your name appears on the match invite and scoreboard."
+        }
+        submitLabel={
+          namePromptAction?.kind === "join" ? "Join match" : "Create match link"
+        }
+        secondaryLabel="Cancel"
+        busy={creating}
+        onDismiss={() => setNamePromptAction(null)}
+        onSubmit={(chosenName) => {
+          const action = namePromptAction;
+          setNamePromptAction(null);
+          setDisplayName(chosenName);
+          setNameInput(chosenName);
+          if (action?.kind === "join") {
+            router.push(friendRoomHref(action.code));
+          } else if (action?.kind === "create") {
+            void createRoomWithName(chosenName);
+          }
+        }}
+      />
     </div>
   );
 }

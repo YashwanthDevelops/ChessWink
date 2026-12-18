@@ -24,6 +24,11 @@ import {
 } from "@/components/play/EmoteReactions";
 import { FriendChat, type ChatDraftRef } from "@/components/play/FriendChat";
 import { DrawOfferBanner } from "@/components/play/DrawOfferBanner";
+import {
+  NamePromptModal,
+  isPlaceholderDisplayName,
+  useStoreHydrated,
+} from "@/components/play/NamePromptModal";
 import { Sheet } from "@/components/ui/Sheet";
 import { GameFinish, useMateReplay } from "@/components/play/GameFinish";
 import { SummaryReviewPanel } from "@/components/play/SummaryReviewPanel";
@@ -55,8 +60,12 @@ const makeToken = () =>
 export function FriendRoomView({ code: rawCode }: { code: string }) {
   const code = rawCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const s = useDesignStore(),
-    save = s.saveCompletedGame;
-  const [identity] = useState(s.displayName);
+    save = s.saveCompletedGame,
+    setDisplayName = s.setDisplayName;
+  const hydrated = useStoreHydrated();
+  const [identity, setIdentity] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Room | null>(null);
+  const [needsName, setNeedsName] = useState(false);
   const [seat, setSeat] = useState<Seat | null>(null),
     [message, notify] = useState(""),
     [panel, show] = useState(""),
@@ -117,6 +126,43 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
   const room = seat?.room,
     role = seat?.role;
   useEffect(() => {
+    if (!hydrated || identity !== null) return;
+    const key = "tempo-room-token-" + code;
+    let savedToken = "";
+    try {
+      savedToken = localStorage.getItem(key) || "";
+    } catch {
+      // restricted storage
+    }
+    if (savedToken || !isPlaceholderDisplayName(s.displayName)) {
+      setNeedsName(false);
+      setIdentity(s.displayName);
+      return;
+    }
+    setNeedsName(true);
+    let active = true;
+    fetch(endpoint)
+      .then(async (res) => {
+        if (!res.ok) {
+          throw Error(
+            "This room is unavailable. Check the six-character code.",
+          );
+        }
+        const data = (await res.json()) as { room?: Room };
+        if (active && data.room) setPreview(data.room);
+      })
+      .catch((err) => {
+        if (active) {
+          setNeedsName(false);
+          notify(err instanceof Error ? err.message : "Connection failed");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [hydrated, identity, code, s.displayName, endpoint]);
+  useEffect(() => {
+    if (!identity) return;
     let active = true,
       stream: EventSource | undefined;
     const key = "tempo-room-token-" + code;
@@ -127,6 +173,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
       // restricted storage
     }
     if (!token) token = makeToken();
+    const joinName = identity;
     async function join() {
       try {
         const t0 = performance.now();
@@ -135,7 +182,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             type: "join",
-            name: identity,
+            name: joinName,
             seatToken: token,
           }),
         });
@@ -595,18 +642,66 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
     }
   }, [premove, room, role, optimistic, chess, playMove]);
   const replay = useMateReplay(game);
-  if (!room || !role)
+  const formattedCode =
+    code.length === 6 ? `${code.slice(0, 3)}–${code.slice(3)}` : code;
+  if (!room || !role) {
+    const hostName = preview?.whiteName || preview?.blackName || "";
+    const isSpectateJoin = Boolean(preview && preview.status !== "waiting");
+    const promptTitle = isSpectateJoin
+      ? `Watch ${preview?.whiteName || "White"} vs ${preview?.blackName || "Black"}`
+      : hostName
+        ? `Play ${hostName}`
+        : "Join match";
+    const promptSubtitle = preview?.timeControlLabel
+      ? `${preview.timeControlLabel} · Enter your name to take your seat.`
+      : "Enter your name so your friend knows who joined.";
+
     return (
       <div className="loading">
-        <p>{message || "Joining game…"}</p>
+        <p>
+          {message
+            ? message
+            : needsName
+              ? "Waiting for your name…"
+              : "Joining game…"}
+        </p>
         {message && (
-          <button className="primary" onClick={() => again((n) => n + 1)}>
+          <button
+            className="primary"
+            onClick={() => {
+              notify("");
+              if (identity) again((n) => n + 1);
+              else setIdentity(null);
+            }}
+          >
             Retry
           </button>
         )}
         <Link href="/friends">Back to friends</Link>
+        <NamePromptModal
+          open={needsName && !message}
+          eyebrow={`MATCH INVITE · ${formattedCode}`}
+          title={promptTitle}
+          subtitle={promptSubtitle}
+          submitLabel={isSpectateJoin ? "Enter room" : "Join match"}
+          secondaryLabel={isSpectateJoin ? "Watch without name" : undefined}
+          onSubmit={(chosenName) => {
+            setDisplayName(chosenName);
+            setNeedsName(false);
+            setIdentity(chosenName);
+          }}
+          onDismiss={
+            isSpectateJoin
+              ? () => {
+                  setNeedsName(false);
+                  setIdentity("Spectator");
+                }
+              : undefined
+          }
+        />
       </div>
     );
+  }
   const player = role !== "spectator",
     playing = room.status === "playing",
     turn = chess.turn();

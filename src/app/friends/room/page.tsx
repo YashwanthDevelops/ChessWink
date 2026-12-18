@@ -24,7 +24,13 @@ function RoomQueryLoader() {
 
 export default function FriendsRoomPage() {
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <div className="loading">
+          <p>Joining game…</p>
+        </div>
+      }
+    >
       <RoomQueryLoader />
     </Suspense>
   );

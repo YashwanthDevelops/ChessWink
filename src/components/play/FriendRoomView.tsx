@@ -16,6 +16,12 @@ import {
 import { TempoBoard } from "@/components/chess/TempoBoard";
 import { Settings } from "@/components/shell/Settings";
 import { Player } from "@/components/play/Player";
+import {
+  EmoteBubble,
+  EmoteTray,
+  EmoteTrigger,
+  type ActiveEmote,
+} from "@/components/play/EmoteReactions";
 import { FriendChat, type ChatDraftRef } from "@/components/play/FriendChat";
 import { Sheet } from "@/components/ui/Sheet";
 import { GameFinish, useMateReplay } from "@/components/play/GameFinish";
@@ -28,6 +34,15 @@ import {
 import { computeMaterial } from "@/engine/chessEngine";
 import { soundEngine } from "@/lib/sound";
 import { apiUrl, friendInviteUrl } from "@/lib/api";
+import {
+  EMOTE_BURST_COOLDOWN_MS,
+  EMOTE_BURST_LIMIT,
+  EMOTE_BURST_WINDOW_MS,
+  EMOTE_DISPLAY_MS,
+  EMOTE_MIN_GAP_MS,
+  EMOTE_STALE_MS,
+  parseEmoteText,
+} from "@/lib/emotes";
 import type { PublicRoomSnapshot as Room } from "@/lib/roomStore";
 type Role = Side | "spectator";
 type Seat = { role: Role; seatToken: string | null; room: Room };
@@ -48,7 +63,12 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
     [pending, busy] = useState(false);
   const [optimistic, setOptimistic] = useState<{
     fen: string;
-    lastMove: { from: Square; to: Square; san: string };
+    lastMove: {
+      from: Square;
+      to: Square;
+      san: string;
+      promotion?: "q" | "r" | "b" | "n";
+    };
     basePly: number;
   } | null>(null);
   const [time, tick] = useState(Date.now),
@@ -66,6 +86,29 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
     text: string;
   } | null>(null);
   const lastSeenChatId = useRef<string | null>(null);
+  const [emoteTrayOpen, setEmoteTrayOpen] = useState(false);
+  const [activeEmotes, setActiveEmotes] = useState<
+    Record<Side, ActiveEmote | null>
+  >({ w: null, b: null });
+  const emoteTimers = useRef<Record<Side, number | undefined>>({
+    w: undefined,
+    b: undefined,
+  });
+  const seenEmoteKeys = useRef<Set<string>>(new Set());
+  const lastEmoteMatchId = useRef<string | null>(null);
+  const pendingLocalEmote = useRef<{
+    from: Side;
+    text: string;
+    at: number;
+  } | null>(null);
+  const localEmoteBurst = useRef<number[]>([]);
+  const [cooldown, setCooldown] = useState<{ until: number; total: number }>({
+    until: 0,
+    total: 0,
+  });
+  const [cooldownNow, setCooldownNow] = useState(Date.now);
+  const emotesMuted = s.emotesMuted;
+  const setConfigure = s.configure;
   const [retry, again] = useState(0);
   const draftRef: ChatDraftRef = useRef(null);
   const [connected, setConnected] = useState(true);
@@ -76,8 +119,13 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
     let active = true,
       stream: EventSource | undefined;
     const key = "tempo-room-token-" + code;
-    const token = localStorage.getItem(key) || makeToken();
-    localStorage.setItem(key, token);
+    let token = "";
+    try {
+      token = localStorage.getItem(key) || "";
+    } catch {
+      // restricted storage
+    }
+    if (!token) token = makeToken();
     async function join() {
       try {
         const t0 = performance.now();
@@ -100,7 +148,13 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
           );
         const data: Seat = await res.json();
         if (!active) return;
-        if (data.seatToken) localStorage.setItem(key, data.seatToken);
+        if (data.seatToken) {
+          try {
+            localStorage.setItem(key, data.seatToken);
+          } catch {
+            // ignore storage quota / private browsing errors
+          }
+        }
         latest.current = data.room;
         offset.current = data.room.serverNow - Date.now();
         tick(Date.now());
@@ -181,32 +235,115 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
     const id = setInterval(() => tick(Date.now()), 100);
     return () => clearInterval(id);
   }, [room?.turnStartedAt]);
+  useEffect(() => {
+    const timers = emoteTimers.current;
+    return () => {
+      clearTimeout(timers.w);
+      clearTimeout(timers.b);
+    };
+  }, []);
+  useEffect(() => {
+    if (cooldown.until <= Date.now()) return;
+    setCooldownNow(Date.now());
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setCooldownNow(now);
+      if (now >= cooldown.until) {
+        window.clearInterval(id);
+      }
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [cooldown.until]);
+  const showEmoteBubble = useCallback(
+    (side: Side, text: string, id: string, playAudio: boolean) => {
+      const parsed = parseEmoteText(text);
+      if (!parsed) return;
+      setActiveEmotes((prev) => ({ ...prev, [side]: { id, from: side, text } }));
+      clearTimeout(emoteTimers.current[side]);
+      emoteTimers.current[side] = window.setTimeout(() => {
+        setActiveEmotes((prev) =>
+          prev[side]?.id === id ? { ...prev, [side]: null } : prev,
+        );
+      }, EMOTE_DISPLAY_MS);
+      if (playAudio) {
+        soundEngine.playEmote(
+          parsed.kind === "animated" ? parsed.meta.id : "taunt",
+          side === role,
+        );
+      }
+    },
+    [role],
+  );
+  useEffect(() => {
+    if (!room) return;
+    if (lastEmoteMatchId.current !== room.matchId) {
+      lastEmoteMatchId.current = room.matchId;
+      seenEmoteKeys.current.clear();
+      pendingLocalEmote.current = null;
+      setEmoteTrayOpen(false);
+      clearTimeout(emoteTimers.current.w);
+      clearTimeout(emoteTimers.current.b);
+      setActiveEmotes({ w: null, b: null });
+    }
+    const incoming = room.lastEmote;
+    if (!incoming) return;
+    const key =
+      incoming.seq !== undefined
+        ? `${room.matchId}:seq:${incoming.seq}`
+        : `${room.matchId}:${incoming.from}:${incoming.at}:${incoming.text}`;
+    if (seenEmoteKeys.current.has(key)) return;
+    seenEmoteKeys.current.add(key);
+    if (seenEmoteKeys.current.size > 30) {
+      const oldest = seenEmoteKeys.current.values().next().value;
+      if (oldest) seenEmoteKeys.current.delete(oldest);
+    }
+    if (room.serverNow - incoming.at > EMOTE_STALE_MS) return;
+    const pending = pendingLocalEmote.current;
+    if (
+      pending &&
+      pending.from === incoming.from &&
+      pending.text === incoming.text &&
+      Date.now() - pending.at < 8000
+    ) {
+      pendingLocalEmote.current = null;
+      return;
+    }
+    if (role && role !== "spectator" && incoming.from !== role && emotesMuted) {
+      return;
+    }
+    showEmoteBubble(incoming.from, incoming.text, key, true);
+  }, [room, role, emotesMuted, showEmoteBubble]);
   const game = useMemo<SavedGameRecord | null>(() => {
-    if (!room || room.status !== "finished" || !role || role === "spectator")
-      return null;
+    if (!room || room.status !== "finished" || !role) return null;
+    const viewerSide: Side = role === "b" ? "b" : "w";
     return {
       id: "friend-" + room.matchId,
       mode: "friend",
+      roomCode: code,
       createdAt: room.serverNow,
       opponentName:
-        (role === "w" ? room.blackName : room.whiteName) || "Friend",
-      playerColor: role,
+        (viewerSide === "w" ? room.blackName : room.whiteName) || "Friend",
+      playerColor: viewerSide,
       result:
-        room.winner === "draw" ? "draw" : room.winner === role ? "win" : "loss",
+        room.winner === "draw"
+          ? "draw"
+          : room.winner === viewerSide
+            ? "win"
+            : "loss",
       termination: room.termination ?? "Finished",
       timeControlLabel: room.timeControlLabel,
       summaryModeUsed: "focus",
       pgn: room.pgn,
       fen: room.fen,
     };
-  }, [room, role]);
+  }, [room, role, code]);
   useEffect(() => {
     if (game) {
-      save(game);
+      if (role !== "spectator") save(game);
       setPremove(null);
       show((current) => (current === "resign" ? "" : current));
     }
-  }, [game, save]);
+  }, [game, role, save]);
   const displayFen = optimistic?.fen ?? room?.fen;
   const displayLastMove = optimistic?.lastMove ?? room?.lastMove ?? null;
   const historyMoves = useMemo(() => {
@@ -224,7 +361,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
         const applied = c.move({
           from: optimistic.lastMove.from,
           to: optimistic.lastMove.to,
-          promotion: "q",
+          promotion: optimistic.lastMove.promotion ?? "q",
         });
         if (applied) list.push(applied);
       } catch {
@@ -330,6 +467,64 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
   );
   const act = (action: string) => send({ type: "action", action });
 
+  const sendEmote = useCallback(
+    async (payload: string) => {
+      if (!seat?.seatToken || !role || role === "spectator") return;
+      const now = Date.now();
+      if (cooldown.until > now) return;
+      if (!parseEmoteText(payload)) return;
+
+      const recent = localEmoteBurst.current.filter(
+        (ts) => ts > now - EMOTE_BURST_WINDOW_MS,
+      );
+      recent.push(now);
+      let nextDelay = EMOTE_MIN_GAP_MS;
+      if (recent.length >= EMOTE_BURST_LIMIT) {
+        nextDelay = EMOTE_BURST_COOLDOWN_MS;
+        localEmoteBurst.current = [];
+      } else {
+        localEmoteBurst.current = recent;
+      }
+      setCooldown({ until: now + nextDelay, total: nextDelay });
+      setCooldownNow(now);
+      setEmoteTrayOpen(false);
+
+      const localId = `local-${now}-${Math.random().toString(36).slice(2, 7)}`;
+      pendingLocalEmote.current = { from: role, text: payload, at: now };
+      showEmoteBubble(role, payload, localId, true);
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "action",
+            action: "emote",
+            emote: payload,
+            seatToken: seat.seatToken,
+          }),
+        });
+        if (res.status === 429) {
+          const data = (await res.json().catch(() => null)) as {
+            retryAfterMs?: number;
+          } | null;
+          const retryMs = Math.max(
+            EMOTE_MIN_GAP_MS,
+            Math.min(10_000, data?.retryAfterMs ?? EMOTE_MIN_GAP_MS),
+          );
+          setCooldown({ until: Date.now() + retryMs, total: retryMs });
+          setCooldownNow(Date.now());
+          pendingLocalEmote.current = null;
+        } else if (!res.ok) {
+          pendingLocalEmote.current = null;
+        }
+      } catch {
+        pendingLocalEmote.current = null;
+      }
+    },
+    [seat?.seatToken, role, cooldown.until, endpoint, showEmoteBubble],
+  );
+
   const playMove = useCallback(
     (from: Square, to: Square, promotion?: "q" | "r" | "b" | "n") => {
       if (room?.status !== "playing") return;
@@ -344,7 +539,12 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
       // Optimistically animate the piece & play sound with zero perceived latency!
       setOptimistic({
         fen: probe.fen(),
-        lastMove: { from: applied.from, to: applied.to, san: applied.san },
+        lastMove: {
+          from: applied.from,
+          to: applied.to,
+          san: applied.san,
+          promotion: applied.promotion as "q" | "r" | "b" | "n" | undefined,
+        },
         basePly: room.ply,
       });
       soundEngine.play(
@@ -462,23 +662,43 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
   );
   if (game && reviewId === game.id)
     return (
-      <SummaryReviewPanel game={game} key={game.id}>
+      <SummaryReviewPanel
+        game={game}
+        key={game.id}
+        roomContext={
+          seat?.seatToken
+            ? { code, seatToken: seat.seatToken, matchId: room.matchId }
+            : undefined
+        }
+      >
         {finishActions}
       </SummaryReviewPanel>
     );
-  function row(color: Side) {
+  const cooldownMs = Math.max(0, cooldown.until - cooldownNow);
+  const cooldownProgress =
+    cooldown.total > 0 && cooldownMs > 0 ? cooldownMs / cooldown.total : 0;
+  function row(color: Side, placement: "top" | "bottom") {
     if (!room) return null;
     const ms = color === "w" ? room.whiteMs : room.blackMs;
     const elapsed =
       room.turnStartedAt && turn === color
         ? Math.max(0, time + offset.current - room.turnStartedAt)
         : 0;
+    const displayName =
+      (color === "w" ? room.whiteName : room.blackName) || "Waiting…";
+    const isLocalPlayer =
+      role !== "spectator" && role === color && room.status !== "waiting";
+    const activeEmote = activeEmotes[color];
     return (
       <Player
-        name={(color === "w" ? room.whiteName : room.blackName) || "Waiting…"}
+        name={displayName}
         side={color}
         active={playing && color === turn}
-        time={room.whiteBaseMs ? Math.max(0, ms - elapsed) : undefined}
+        time={
+          room.whiteBaseMs > 0 || room.blackBaseMs > 0
+            ? Math.max(0, ms - elapsed)
+            : undefined
+        }
         captured={
           color === "w" ? material.whiteCaptured : material.blackCaptured
         }
@@ -486,9 +706,53 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
           color === "w" ? material.whiteAdvantage : -material.whiteAdvantage
         }
         chatBubble={
-          toastChat && toastChat.from === color
+          !activeEmote && toastChat && toastChat.from === color
             ? { id: toastChat.id, text: toastChat.text }
             : null
+        }
+        elevated={isLocalPlayer && emoteTrayOpen}
+        overlay={
+          <>
+            <EmoteBubble
+              emote={activeEmote}
+              placement={placement}
+              senderName={displayName}
+            />
+            {isLocalPlayer && (
+              <EmoteTray
+                open={emoteTrayOpen}
+                side={color}
+                placement={placement}
+                finished={room.status === "finished"}
+                muted={emotesMuted}
+                cooldownMs={cooldownMs}
+                onToggleMute={() => {
+                  const nextMuted = !emotesMuted;
+                  setConfigure({ emotesMuted: nextMuted });
+                  if (nextMuted) {
+                    const opp: Side = color === "w" ? "b" : "w";
+                    clearTimeout(emoteTimers.current[opp]);
+                    setActiveEmotes((prev) => ({ ...prev, [opp]: null }));
+                  }
+                }}
+                onSend={(payload) => void sendEmote(payload)}
+                onClose={() => setEmoteTrayOpen(false)}
+              />
+            )}
+          </>
+        }
+        action={
+          isLocalPlayer ? (
+            <EmoteTrigger
+              open={emoteTrayOpen}
+              muted={emotesMuted}
+              cooldownProgress={cooldownProgress}
+              onToggle={() => {
+                setCooldownNow(Date.now());
+                setEmoteTrayOpen((v) => !v);
+              }}
+            />
+          ) : null
         }
       />
     );
@@ -512,7 +776,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
       </header>
       <main className="match-body">
         <div className="game-board">
-          {row(bottom === "w" ? "b" : "w")}
+          {row(bottom === "w" ? "b" : "w", "top")}
           <div
             className="board-frame"
             onPointerDownCapture={() => {
@@ -534,7 +798,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
               }
             />
           </div>
-          {row(bottom)}
+          {row(bottom, "bottom")}
         </div>
         {game ? (
           <GameFinish
@@ -605,7 +869,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
             )}
             <p role="status" hidden={!message && !premove}>
               {message ||
-                (premove ? "Premove queued · right-click to cancel" : "")}
+                (premove ? "Premove queued · tap or right-click to cancel" : "")}
             </p>
             {playing &&
               room.drawOfferFrom &&
@@ -642,8 +906,12 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
                 >
                   <Handshake />
                 </button>
-                {room.whiteBaseMs > 0 && (
-                  <button className="sub" onClick={() => act("addTime")}>
+                {(room.whiteBaseMs > 0 || room.blackBaseMs > 0) && (
+                  <button
+                    type="button"
+                    className="sub"
+                    onClick={() => act("addTime")}
+                  >
                     +15s
                   </button>
                 )}

@@ -38,7 +38,9 @@ export default function Home() {
               eyeStyle={bot.eyeStyle}
             />
             <div>
-              <h1>{bot.name}</h1>
+              <strong className="block text-[20px] font-extrabold leading-tight">
+                {bot.name}
+              </strong>
               <small>
                 {preset(active.tc).label} ·{" "}
                 {active.fen.split(" ")[1] === active.player
@@ -119,7 +121,7 @@ export default function Home() {
       )}
       <div className="shortcuts">
         {last ? (
-          <Link href={"/games?review=" + last.id}>
+          <Link href={"/games?review=" + encodeURIComponent(last.id)}>
             <ChartLineUp weight="fill" />
             <span>
               Last game

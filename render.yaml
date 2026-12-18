@@ -5,7 +5,10 @@ services:
     plan: free
     region: singapore
     autoDeploy: true
-    healthCheckPath: /
+    healthCheckPath: /api/ready
+    # Note: Render free tier has ephemeral storage (/tmp). For persistent friend
+    # rooms across restarts/deploys, upgrade to a paid plan and attach a Disk
+    # mounted at /var/data, then set CHESSWINK_ROOM_DIR=/var/data/chesswink.
     envVars:
       - key: NODE_ENV
         value: production

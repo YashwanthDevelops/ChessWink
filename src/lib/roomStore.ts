@@ -1,8 +1,17 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Chess, type Square } from "chess.js";
+import type { AnalyzedMove } from "@/engine/reviewEngine";
+import type { MoveClassification } from "@/lib/tokens";
+import {
+  ALLOWED_EMOTES,
+  EMOTE_BURST_COOLDOWN_MS,
+  EMOTE_BURST_LIMIT,
+  EMOTE_BURST_WINDOW_MS,
+  EMOTE_MIN_GAP_MS,
+} from "@/lib/emotes";
 
 export interface RoomPlayer {
   token: string;
@@ -14,6 +23,15 @@ export interface RoomEmote {
   from: "w" | "b";
   text: string;
   at: number;
+  seq?: number;
+}
+
+export interface StoredRoomReview {
+  matchId: string;
+  version: string;
+  pgn: string;
+  moves: AnalyzedMove[];
+  savedAt: number;
 }
 
 export interface ChatMessage {
@@ -48,6 +66,12 @@ export interface MultiplayerRoom {
   termination: string | null;
   rematchVotes: ("w" | "b")[];
   lastEmote?: RoomEmote | null;
+  emoteSeq?: number;
+  emoteLog?: Partial<Record<"w" | "b", number[]>>;
+  emoteCooldownUntil?: Partial<Record<"w" | "b", number>>;
+  addTimeCounts?: Partial<Record<"w" | "b", number>>;
+  completedMatches?: Record<string, string>;
+  reviews?: Record<string, StoredRoomReview>;
   chatRevision?: number;
   chatMessages?: ChatMessage[];
   chatClientIds?: string[];
@@ -128,16 +152,22 @@ function schedule(room: MultiplayerRoom) {
   if (room.status !== "playing" || room.turnStartedAt === null) return;
   const ms = room.fen.split(" ")[1] === "w" ? room.whiteMs : room.blackMs;
   const timer = setTimeout(
-    () =>
-      atomic(() => {
+    () => {
+      try {
+        atomic(() => {
+          timers.delete(room.code);
+          const current = load(room.code);
+          if (!current) return;
+          if (current.status !== "playing") return;
+          syncClocks(current, Date.now());
+          if (String(current.status) === "finished") broadcast(current);
+          else schedule(current);
+        });
+      } catch {
+        // Retry shortly if SQLite was momentarily busy.
         timers.delete(room.code);
-        const current = load(room.code);
-        if (!current) return;
-        if (current.status !== "playing") return;
-        syncClocks(current, Date.now());
-        if (String(current.status) === "finished") broadcast(current);
-        else schedule(current);
-      }),
+      }
+    },
     Math.max(1, room.turnStartedAt + ms - Date.now() + 1),
   );
   timer.unref();
@@ -161,6 +191,20 @@ export function normalizeCode(raw: string): string {
     .slice(0, 6);
 }
 
+function recordFinishedMatch(room: MultiplayerRoom) {
+  if (!room.matchId) return;
+  const map = (room.completedMatches ??= {});
+  if (!(room.matchId in map)) {
+    map[room.matchId] = room.pgn;
+    const keys = Object.keys(map);
+    if (keys.length > 10) {
+      for (const oldKey of keys.slice(0, keys.length - 10)) {
+        delete map[oldKey];
+      }
+    }
+  }
+}
+
 function syncClocks(room: MultiplayerRoom, now: number) {
   if (room.status !== "playing" || room.turnStartedAt === null) return;
   if (room.whiteBaseMs === 0 && room.blackBaseMs === 0) return;
@@ -176,6 +220,7 @@ function syncClocks(room: MultiplayerRoom, now: number) {
       room.winner = "b";
       room.termination = "White ran out of time";
       room.turnStartedAt = null;
+      recordFinishedMatch(room);
       return;
     }
   } else {
@@ -185,6 +230,7 @@ function syncClocks(room: MultiplayerRoom, now: number) {
       room.winner = "w";
       room.termination = "Black ran out of time";
       room.turnStartedAt = null;
+      recordFinishedMatch(room);
       return;
     }
   }
@@ -253,14 +299,19 @@ export function subscribeRoom(raw: string, fn: Listener) {
       snap.status,
       snap.drawOfferFrom,
       snap.rematchVotes,
+      snap.lastEmote?.seq ?? 0,
       snap.lastEmote?.at ?? 0,
+      snap.lastEmote?.from ?? "",
       snap.chatRevision,
       snap.whiteConnected,
       snap.blackConnected,
       snap.turnStartedAt === null
         ? [snap.whiteMs, snap.blackMs]
-        : snap.turnStartedAt +
-          (snap.fen.split(" ")[1] === "w" ? snap.whiteMs : snap.blackMs),
+        : [
+            snap.turnStartedAt +
+              (snap.fen.split(" ")[1] === "w" ? snap.whiteMs : snap.blackMs),
+            snap.fen.split(" ")[1] === "w" ? snap.blackMs : snap.whiteMs,
+          ],
     ]);
     if (key !== previous) {
       previous = key;
@@ -274,11 +325,15 @@ export function subscribeRoom(raw: string, fn: Listener) {
       ?.version;
   let last = version();
   const poll = setInterval(() => {
-    const next = version();
-    if (next !== last) {
-      last = next;
-      const r = getRoom(code);
-      if (r) send(toPublicSnapshot(r));
+    try {
+      const next = version();
+      if (next !== last) {
+        last = next;
+        const r = getRoom(code);
+        if (r) send(toPublicSnapshot(r));
+      }
+    } catch {
+      // Ignore transient SQLITE_BUSY during poll; next tick will retry.
     }
   }, 300);
   poll.unref();
@@ -340,7 +395,11 @@ function create(params: {
     whiteBaseMs: Math.max(0, params.whiteBaseSec * 1000),
     blackBaseMs: Math.max(0, params.blackBaseSec * 1000),
     incrementMs: Math.max(0, params.incSec * 1000),
-    timeControlLabel: params.timeControlLabel || "3 + 2",
+    timeControlLabel:
+      params.timeControlLabel
+        .trim()
+        .replace(/[\x00-\x1F\x7F]/g, "")
+        .slice(0, 24) || "3 + 2",
     whiteMs: Math.max(0, params.whiteBaseSec * 1000),
     blackMs: Math.max(0, params.blackBaseSec * 1000),
     turnStartedAt: null,
@@ -369,6 +428,13 @@ function create(params: {
   return { room: toPublicSnapshot(room), seatToken: token, color };
 }
 
+function tokensMatch(expected?: string | null, provided?: string | null) {
+  if (!expected || !provided) return false;
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(provided, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 function enter(
   rawCode: string,
   joinerName: string,
@@ -383,16 +449,22 @@ function enter(
 
   // Seamless reconnect via anonymous seatToken
   if (existingToken) {
-    if (room.white?.token === existingToken) {
-      room.white.connected = true;
+    if (tokensMatch(room.white?.token, existingToken)) {
+      if (room.white && !room.white.connected) {
+        room.white.connected = true;
+        persist(room);
+      }
       return {
         room: toPublicSnapshot(room),
         seatToken: existingToken,
         role: "w",
       };
     }
-    if (room.black?.token === existingToken) {
-      room.black.connected = true;
+    if (tokensMatch(room.black?.token, existingToken)) {
+      if (room.black && !room.black.connected) {
+        room.black.connected = true;
+        persist(room);
+      }
       return {
         room: toPublicSnapshot(room),
         seatToken: existingToken,
@@ -432,8 +504,8 @@ function resolveSeat(
   token?: string | null,
 ): "w" | "b" | null {
   if (!token) return null;
-  if (room.white?.token === token) return "w";
-  if (room.black?.token === token) return "b";
+  if (tokensMatch(room.white?.token, token)) return "w";
+  if (tokensMatch(room.black?.token, token)) return "b";
   return null;
 }
 
@@ -547,7 +619,7 @@ function move(params: {
       : 0;
   const turnElapsed =
     room.turnStartedAt !== null ? Math.max(0, now - room.turnStartedAt) : 0;
-  const lagCompMs = Math.min(Math.round(safeRtt / 2), 400, turnElapsed);
+  const lagCompMs = Math.min(Math.round(safeRtt / 2), 200, turnElapsed);
   const effectiveNow =
     room.turnStartedAt !== null
       ? Math.max(room.turnStartedAt, now - lagCompMs)
@@ -592,26 +664,31 @@ function move(params: {
     room.winner = seat;
     room.termination = "Checkmate";
     room.turnStartedAt = null;
+    recordFinishedMatch(room);
   } else if (chess.isStalemate()) {
     room.status = "finished";
     room.winner = "draw";
     room.termination = "Stalemate";
     room.turnStartedAt = null;
+    recordFinishedMatch(room);
   } else if (chess.isThreefoldRepetition()) {
     room.status = "finished";
     room.winner = "draw";
     room.termination = "Threefold repetition";
     room.turnStartedAt = null;
+    recordFinishedMatch(room);
   } else if (chess.isInsufficientMaterial()) {
     room.status = "finished";
     room.winner = "draw";
     room.termination = "Insufficient material";
     room.turnStartedAt = null;
+    recordFinishedMatch(room);
   } else if (chess.isDraw()) {
     room.status = "finished";
     room.winner = "draw";
     room.termination = "Draw";
     room.turnStartedAt = null;
+    recordFinishedMatch(room);
   } else if (isTimed && room.ply >= 2) {
     // Chess.com first-move grace: clocks begin ticking once both sides have played move 1
     room.turnStartedAt = now;
@@ -620,14 +697,6 @@ function move(params: {
   broadcast(room);
   return { ok: true, room: toPublicSnapshot(room) };
 }
-
-const ALLOWED_EMOTES = new Set([
-  "Good luck!",
-  "Nice move!",
-  "GG",
-  "Rematch?",
-  "Oops!",
-]);
 
 function action(params: {
   code: string;
@@ -641,14 +710,26 @@ function action(params: {
     | "rematch"
     | "emote";
   emote?: string;
-}): { ok: true; room: PublicRoomSnapshot } | { ok: false; error: string } {
+}):
+  | { ok: true; room: PublicRoomSnapshot }
+  | { ok: false; error: string; status?: number; retryAfterMs?: number } {
   const room = load(params.code);
-  if (!room) return { ok: false, error: "Room not found" };
+  if (!room) return { ok: false, error: "Room not found", status: 404 };
   const seat = resolveSeat(room, params.seatToken);
-  if (!seat) return { ok: false, error: "Not seated in room" };
+  if (!seat) return { ok: false, error: "Not seated in room", status: 403 };
 
   const now = Date.now();
+  const wasPlaying = room.status === "playing";
   syncClocks(room, now);
+  const rejectAction = (error: string, status: number, retryAfterMs?: number) => {
+    if (wasPlaying && String(room.status) === "finished") broadcast(room);
+    return {
+      ok: false as const,
+      error,
+      status,
+      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    };
+  };
 
   switch (params.action) {
     case "resign":
@@ -657,6 +738,7 @@ function action(params: {
         room.winner = seat === "w" ? "b" : "w";
         room.termination = `${seat === "w" ? "White" : "Black"} resigned`;
         room.turnStartedAt = null;
+        recordFinishedMatch(room);
       }
       break;
     case "offerDraw":
@@ -676,20 +758,26 @@ function action(params: {
         room.termination = "Draw by agreement";
         room.turnStartedAt = null;
         room.drawOfferFrom = null;
+        recordFinishedMatch(room);
       }
       break;
-    case "addTime":
-      // Friendly Chess.com/Lichess +15s gift to opponent's clock!
+    case "addTime": {
+      // Friendly Chess.com/Lichess +15s gift to opponent's clock (capped at 5 per player/match).
+      const used = room.addTimeCounts?.[seat] ?? 0;
       if (
         room.status === "playing" &&
-        (room.whiteBaseMs > 0 || room.blackBaseMs > 0)
+        (room.whiteBaseMs > 0 || room.blackBaseMs > 0) &&
+        used < 5
       ) {
         if (seat === "w") room.blackMs += 15_000;
         else room.whiteMs += 15_000;
+        room.addTimeCounts = { ...(room.addTimeCounts ?? {}), [seat]: used + 1 };
       }
       break;
+    }
     case "rematch":
       if (room.status === "finished") {
+        recordFinishedMatch(room);
         if (!room.rematchVotes.includes(seat)) {
           room.rematchVotes.push(seat);
         }
@@ -713,21 +801,267 @@ function action(params: {
           room.drawOfferFrom = null;
           room.rematchVotes = [];
           room.lastEmote = null;
+          room.emoteLog = undefined;
+          room.emoteCooldownUntil = undefined;
+          room.addTimeCounts = undefined;
           room.chatMessages = [];
           room.chatClientIds = [];
           room.chatRevision = (room.chatRevision ?? 0) + 1;
         }
       }
       break;
-    case "emote":
-      if (params.emote && ALLOWED_EMOTES.has(params.emote)) {
-        room.lastEmote = { from: seat, text: params.emote, at: now };
+    case "emote": {
+      if (!params.emote || !ALLOWED_EMOTES.has(params.emote)) {
+        return rejectAction("Invalid emote", 400);
       }
+      const cooldownUntil = room.emoteCooldownUntil?.[seat] ?? 0;
+      if (cooldownUntil > now) {
+        return rejectAction("Reaction cooldown active", 429, cooldownUntil - now);
+      }
+      const recent = (room.emoteLog?.[seat] ?? []).filter(
+        (ts) => ts > now - EMOTE_BURST_WINDOW_MS,
+      );
+      const lastAt = recent.at(-1) ?? 0;
+      if (lastAt && now - lastAt < EMOTE_MIN_GAP_MS) {
+        return rejectAction(
+          "Reaction cooldown active",
+          429,
+          EMOTE_MIN_GAP_MS - (now - lastAt),
+        );
+      }
+      const nextLog = [...recent, now];
+      room.emoteLog = { ...(room.emoteLog ?? {}), [seat]: nextLog };
+      if (nextLog.length >= EMOTE_BURST_LIMIT) {
+        room.emoteCooldownUntil = {
+          ...(room.emoteCooldownUntil ?? {}),
+          [seat]: now + EMOTE_BURST_COOLDOWN_MS,
+        };
+        room.emoteLog[seat] = [];
+      }
+      room.emoteSeq = (room.emoteSeq ?? 0) + 1;
+      room.lastEmote = {
+        from: seat,
+        text: params.emote,
+        at: now,
+        seq: room.emoteSeq,
+      };
       break;
+    }
   }
 
   broadcast(room);
   return { ok: true, room: toPublicSnapshot(room) };
+}
+
+const VALID_CLASSIFICATIONS = new Set<MoveClassification>([
+  "brilliant",
+  "great",
+  "best",
+  "book",
+  "good",
+  "inaccuracy",
+  "mistake",
+  "blunder",
+  "miss",
+]);
+const SQUARE_RE = /^[a-h][1-8]$/;
+
+function isValidSquare(v: unknown): v is Square {
+  return typeof v === "string" && SQUARE_RE.test(v);
+}
+
+type ReviewResult =
+  | { ok: true; review: StoredRoomReview | null }
+  | { ok: false; status: number; error: string };
+
+function sanitizeAnalyzedMoves(
+  rawMoves: unknown,
+  pgn: string,
+): AnalyzedMove[] | null {
+  if (!Array.isArray(rawMoves)) return null;
+  const chess = new Chess();
+  try {
+    if (pgn) chess.loadPgn(pgn);
+  } catch {
+    return null;
+  }
+  const history = chess.history({ verbose: true });
+  if (rawMoves.length !== history.length) return null;
+
+  const out: AnalyzedMove[] = [];
+  for (let i = 0; i < history.length; i++) {
+    const item = rawMoves[i];
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const m = item as Record<string, unknown>;
+    const expected = history[i];
+    if (
+      m.ply !== i + 1 ||
+      m.color !== expected.color ||
+      m.san !== expected.san ||
+      m.from !== expected.from ||
+      m.to !== expected.to ||
+      m.fenBefore !== expected.before ||
+      m.fenAfter !== expected.after ||
+      typeof m.moveNumber !== "number" ||
+      !Number.isInteger(m.moveNumber) ||
+      typeof m.evalBeforePawns !== "number" ||
+      !Number.isFinite(m.evalBeforePawns) ||
+      typeof m.evalAfterPawns !== "number" ||
+      !Number.isFinite(m.evalAfterPawns) ||
+      typeof m.winProbLoss !== "number" ||
+      !Number.isFinite(m.winProbLoss) ||
+      typeof m.classification !== "string" ||
+      !VALID_CLASSIFICATIONS.has(m.classification as MoveClassification) ||
+      typeof m.coachNote !== "string" ||
+      m.coachNote.length > 400
+    ) {
+      return null;
+    }
+    const bestMoveFrom = m.bestMoveFrom === null ? null : m.bestMoveFrom;
+    const bestMoveTo = m.bestMoveTo === null ? null : m.bestMoveTo;
+    const bestMoveSan = m.bestMoveSan === null ? null : m.bestMoveSan;
+    if (
+      (bestMoveFrom !== null && !isValidSquare(bestMoveFrom)) ||
+      (bestMoveTo !== null && !isValidSquare(bestMoveTo)) ||
+      (bestMoveSan !== null &&
+        (typeof bestMoveSan !== "string" || bestMoveSan.length > 20))
+    ) {
+      return null;
+    }
+    let bestLineSan: string[] | undefined;
+    if (m.bestLineSan !== undefined) {
+      if (
+        !Array.isArray(m.bestLineSan) ||
+        m.bestLineSan.length > 8 ||
+        !m.bestLineSan.every((s) => typeof s === "string" && s.length <= 20)
+      ) {
+        return null;
+      }
+      bestLineSan = m.bestLineSan as string[];
+    }
+    let alternativeSan: string | undefined;
+    if (m.alternativeSan !== undefined) {
+      if (
+        typeof m.alternativeSan !== "string" ||
+        m.alternativeSan.length > 20
+      ) {
+        return null;
+      }
+      alternativeSan = m.alternativeSan;
+    }
+    out.push({
+      ply: i + 1,
+      moveNumber: m.moveNumber,
+      color: expected.color,
+      san: expected.san,
+      from: expected.from,
+      to: expected.to,
+      fenBefore: expected.before,
+      fenAfter: expected.after,
+      evalBeforePawns: m.evalBeforePawns,
+      evalAfterPawns: m.evalAfterPawns,
+      winProbLoss: m.winProbLoss,
+      classification: m.classification as MoveClassification,
+      bestMoveFrom,
+      bestMoveTo,
+      bestMoveSan,
+      ...(bestLineSan ? { bestLineSan } : {}),
+      ...(alternativeSan ? { alternativeSan } : {}),
+      coachNote: m.coachNote,
+    });
+  }
+  return out;
+}
+
+export function getRoomReview(params: {
+  code: string;
+  seatToken: string;
+  matchId: string;
+  version: string;
+}): ReviewResult {
+  const room = load(params.code);
+  if (!room) return { ok: false, status: 404, error: "Room not found" };
+  if (!resolveSeat(room, params.seatToken))
+    return { ok: false, status: 403, error: "Not seated in room" };
+  if (!params.matchId || !params.version)
+    return { ok: false, status: 400, error: "Missing matchId or version" };
+  const stored = room.reviews?.[params.matchId];
+  if (!stored || stored.version !== params.version) {
+    return { ok: true, review: null };
+  }
+  return { ok: true, review: stored };
+}
+
+export function saveRoomReview(params: {
+  code: string;
+  seatToken: string;
+  matchId: unknown;
+  version: unknown;
+  pgn: unknown;
+  moves: unknown;
+}): ReviewResult {
+  const { code, seatToken, matchId, version, pgn, moves } = params;
+  if (
+    typeof matchId !== "string" ||
+    !/^[A-Za-z0-9_-]{1,80}$/.test(matchId) ||
+    typeof version !== "string" ||
+    !/^[A-Za-z0-9._-]{1,40}$/.test(version) ||
+    typeof pgn !== "string" ||
+    pgn.length > 50_000
+  ) {
+    return { ok: false, status: 400, error: "Invalid review payload" };
+  }
+  return atomic<ReviewResult>(() => {
+    const room = load(code);
+    if (!room) return { ok: false, status: 404, error: "Room not found" };
+    if (!resolveSeat(room, seatToken))
+      return { ok: false, status: 403, error: "Not seated in room" };
+
+    syncClocks(room, Date.now());
+    const expectedPgn =
+      room.matchId === matchId && room.status === "finished"
+        ? room.pgn
+        : room.completedMatches?.[matchId];
+    if (expectedPgn === undefined) {
+      return { ok: false, status: 409, error: "Match is not finished" };
+    }
+    if (pgn.trim() !== expectedPgn.trim()) {
+      return { ok: false, status: 400, error: "PGN does not match room game" };
+    }
+
+    const existing = room.reviews?.[matchId];
+    if (existing && existing.version === version && existing.pgn === expectedPgn) {
+      return { ok: true, review: existing };
+    }
+
+    const sanitized = sanitizeAnalyzedMoves(moves, expectedPgn);
+    if (!sanitized) {
+      return { ok: false, status: 400, error: "Invalid analyzed moves" };
+    }
+    if (JSON.stringify(sanitized).length > 250_000) {
+      return { ok: false, status: 413, error: "Review payload too large" };
+    }
+
+    const entry: StoredRoomReview = {
+      matchId,
+      version,
+      pgn: expectedPgn,
+      moves: sanitized,
+      savedAt: Date.now(),
+    };
+    const reviews = { ...(room.reviews ?? {}), [matchId]: entry };
+    const entries = Object.entries(reviews).sort(
+      (a, b) => a[1].savedAt - b[1].savedAt,
+    );
+    while (entries.length > 10) {
+      const oldest = entries.shift();
+      if (oldest) delete reviews[oldest[0]];
+    }
+    room.reviews = reviews;
+    recordFinishedMatch(room);
+    persist(room);
+    return { ok: true, review: entry };
+  });
 }
 
 export function createRoom(params: Parameters<typeof create>[0]) {

@@ -48,14 +48,25 @@ export function AppShell({ children }: { children: ReactNode }) {
     setPanel("");
   }, [path]);
 
+  useEffect(() => {
+    if (!s.hasSeenTour && !s.savedGames.length && !s.active && path === "/") {
+      setTourOpen(true);
+    }
+  }, [s.hasSeenTour, s.savedGames.length, s.active, path]);
+
   const play = (
-    <button className="primary play-btn" onClick={() => setPanel("play")}>
+    <button
+      type="button"
+      className="primary play-btn"
+      onClick={() => setPanel("play")}
+    >
       <Play weight="fill" />
       Play
     </button>
   );
   const prefs = (
     <button
+      type="button"
       className="icon"
       aria-label="Settings"
       onClick={() => setPanel("settings")}
@@ -93,8 +104,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="mobile-head">
           <Brand />
           <div className="flex items-center gap-2">
-            <span className="streak">
-              <Fire weight="fill" />
+            <span
+              className="streak"
+              aria-label={`${s.streakDays} day streak`}
+            >
+              <Fire weight="fill" aria-hidden="true" />
               {s.streakDays}
             </span>
             {prefs}

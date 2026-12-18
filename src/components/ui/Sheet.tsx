@@ -36,7 +36,12 @@ export function Sheet({
       <div>
         <header>
           <h2>{title}</h2>
-          <button className="icon" aria-label="Close" onClick={close}>
+          <button
+            type="button"
+            className="icon"
+            aria-label="Close"
+            onClick={close}
+          >
             <X weight="bold" />
           </button>
         </header>

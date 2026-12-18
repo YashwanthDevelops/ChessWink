@@ -12,6 +12,7 @@ const options = [
   ["soundEnabled", "Sound"],
   ["moveSounds", "Move sounds"],
   ["captureSounds", "Capture sounds"],
+  ["hapticsEnabled", "Haptics"],
   ["showLegalDots", "Legal moves"],
   ["showThreats", "Hanging piece threats"],
   ["coordinates", "Coordinates"],
@@ -66,6 +67,7 @@ export function Settings({
           </strong>
           <p>{s.pieceSet} pieces</p>
           <button
+            type="button"
             className="sub"
             disabled={!!step}
             onClick={() => {
@@ -78,11 +80,12 @@ export function Settings({
         </section>
       </div>
       <h3>Board</h3>
-      <div className="pick">
+      <div className="pick" role="group" aria-label="Board theme">
         {[...BOARD_THEMES]
           .sort((a, b) => Number(b.id === "sage") - Number(a.id === "sage"))
           .map((t) => (
             <button
+              type="button"
               key={t.id}
               onClick={() => s.configure({ boardTheme: t.id })}
               aria-pressed={t.id === s.boardTheme}
@@ -106,9 +109,10 @@ export function Settings({
           ))}
       </div>
       <h3>Pieces</h3>
-      <div className="pick">
+      <div className="pick" role="group" aria-label="Piece style">
         {(["Modern", "Classic", "Bold", "Minimal"] as const).map((style) => (
           <button
+            type="button"
             key={style}
             aria-pressed={s.pieceSet === style}
             onClick={() => s.configure({ pieceSet: style })}
@@ -119,9 +123,10 @@ export function Settings({
         ))}
       </div>
       <h3>Animation speed</h3>
-      <div className="segments">
+      <div className="segments" role="group" aria-label="Animation speed">
         {(["Standard", "Fast", "Reduced"] as const).map((speed) => (
           <button
+            type="button"
             key={speed}
             onClick={() => s.configure({ speed })}
             aria-pressed={speed === s.speed}
@@ -133,17 +138,20 @@ export function Settings({
       <div className="switches">
         {options.map(([key, label]) => (
           <button
+            type="button"
             key={key}
             role="switch"
             aria-checked={s[key]}
             disabled={
               !s.soundEnabled &&
-              (key === "moveSounds" || key === "captureSounds")
+              (key === "moveSounds" ||
+                key === "captureSounds" ||
+                key === "hapticsEnabled")
             }
             onClick={() => s.configure({ [key]: !s[key] })}
           >
             {label}
-            <span>
+            <span aria-hidden="true">
               <i />
             </span>
           </button>
@@ -165,7 +173,7 @@ export function Settings({
             {engines.stockfish === "ready"
               ? "Ready"
               : engines.stockfish === "loading"
-                ? "Loading when needed"
+                ? "Loading…"
                 : engines.stockfish === "error"
                   ? "Unavailable"
                   : "Loads when needed"}
@@ -206,12 +214,16 @@ export function Settings({
         </button>
       </form>
       <div className="flex flex-wrap gap-2 justify-between">
-        <button className="quiet" onClick={() => s.configure(defaults)}>
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => s.configure(defaults)}
+        >
           <ArrowClockwise />
           Reset board preferences
         </button>
         {onReplayTour && (
-          <button className="quiet" onClick={onReplayTour}>
+          <button type="button" className="quiet" onClick={onReplayTour}>
             Quick tour
           </button>
         )}

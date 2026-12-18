@@ -61,7 +61,7 @@
 }
 @media (min-width: 901px) and (min-height: 601px) {
   .dialog {
-    transform: translateY(calc(-50% - var(--chat-height) / 2));
+    transform: translateY(calc(-50% - var(--chat-height, 100dvh) / 2));
     border-radius: 24px;
     animation: fadeChat 0.16s both;
   }

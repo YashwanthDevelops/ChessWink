@@ -98,15 +98,21 @@ function quiescence(
   qDepth: number,
   deadline: number,
 ): number {
-  const standPat = evaluateBoardCp(chess) * colorSign;
-  if (standPat >= beta) return beta;
-  if (standPat > alpha) alpha = standPat;
-  if (qDepth <= 0 || performance.now() >= deadline) return alpha;
+  const inCheck = chess.inCheck();
+  if (!inCheck) {
+    const standPat = evaluateBoardCp(chess) * colorSign;
+    if (standPat >= beta) return beta;
+    if (standPat > alpha) alpha = standPat;
+  }
+  if (qDepth <= 0 || performance.now() >= deadline) {
+    return inCheck ? evaluateBoardCp(chess) * colorSign : alpha;
+  }
 
+  const allMoves = chess.moves({ verbose: true });
   const captures = orderMoves(
-    chess
-      .moves({ verbose: true })
-      .filter((m) => Boolean(m.captured) || Boolean(m.promotion)),
+    inCheck
+      ? allMoves
+      : allMoves.filter((m) => Boolean(m.captured) || Boolean(m.promotion)),
   );
 
   for (const m of captures) {
@@ -183,7 +189,7 @@ export function searchTopMoves(
     chess.move(m);
     let scoreSideCp: number;
     if (chess.isCheckmate()) {
-      scoreSideCp = 9999;
+      scoreSideCp = 10001;
     } else if (chess.isDraw() || chess.isStalemate()) {
       scoreSideCp = 0;
     } else {

@@ -24,10 +24,14 @@ export function useMateReplay(game: SavedGameRecord | null) {
   }, [replay]);
   const before = replay?.id === game?.id ? replay?.fen : undefined;
   function replayMate() {
-    if (!game?.pgn || game.termination !== "Checkmate") return;
-    const board = new Chess();
-    board.loadPgn(game.pgn);
-    if (board.undo()) setReplay({ id: game.id, fen: board.fen() });
+    if (!game?.pgn || game.termination.toLowerCase() !== "checkmate") return;
+    try {
+      const board = new Chess();
+      board.loadPgn(game.pgn);
+      if (board.undo()) setReplay({ id: game.id, fen: board.fen() });
+    } catch {
+      // ignore malformed PGN
+    }
   }
   return { before, replayMate };
 }
@@ -101,7 +105,7 @@ export function GameFinish({
           )}
           <div className={styles.actions}>
             {game.pgn.trim() && (
-              <button className="primary" onClick={onReview}>
+              <button type="button" className="primary" onClick={onReview}>
                 <MagnifyingGlass /> Review
               </button>
             )}

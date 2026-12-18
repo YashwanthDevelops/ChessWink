@@ -13,9 +13,17 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_API_ORIGIN || "https://chesswink.onrender.com",
+  ),
   title: "ChessWink — Play chess and review your moves",
   description:
     "Play chess against human-like Maia & Stockfish bots or friends, practice rated tactics, and review your moves. No account needed.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "ChessWink",
+  },
   openGraph: {
     title: "ChessWink — Play chess and review your moves",
     description:
@@ -24,7 +32,7 @@ export const metadata: Metadata = {
     siteName: "ChessWink",
   },
   twitter: {
-    card: "summary_large_image",
+    card: "summary",
     title: "ChessWink — Play chess and review your moves",
     description:
       "Zero-login friend matches, human-like Maia 3 & Stockfish 19 bots, rated puzzles, and free Game Review.",

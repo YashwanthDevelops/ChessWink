@@ -6,6 +6,9 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
 jobs:
   android-apk:
     runs-on: ubuntu-latest
@@ -39,6 +42,12 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, lint, and test
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test
 
       - name: Build offline mobile bundle & sync Capacitor Android
         run: pnpm mobile:sync

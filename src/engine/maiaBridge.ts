@@ -7,10 +7,32 @@ import { updateEngineStatus } from "./engineStatus";
 type MaiaInstance = import("maia3-js/web").Maia3;
 
 let maiaPromise: Promise<MaiaInstance> | null = null;
-let maiaFailed = false;
+let maiaFailedAt = 0;
+let predictQueue: Promise<unknown> = Promise.resolve();
+const MAIA_RETRY_COOLDOWN_MS = 15_000;
+const MAIA_LOAD_TIMEOUT_MS = 25_000;
+const MAIA_PREDICT_TIMEOUT_MS = 12_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = setTimeout(() => reject(new Error(`${label} timed out`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(id);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(id);
+        reject(err);
+      },
+    );
+  });
+}
 
 async function getMaia(): Promise<MaiaInstance> {
-  if (maiaFailed) throw new Error("Maia 3 unavailable");
+  if (maiaFailedAt && Date.now() - maiaFailedAt < MAIA_RETRY_COOLDOWN_MS) {
+    throw new Error("Maia 3 unavailable");
+  }
   if (maiaPromise) return maiaPromise;
 
   maiaPromise = (async () => {
@@ -21,16 +43,20 @@ async function getMaia(): Promise<MaiaInstance> {
     });
     try {
       const { Maia3 } = await import("maia3-js/web");
-      const threads =
-        typeof crossOriginIsolated !== "undefined" && crossOriginIsolated
-          ? Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2))
-          : 1;
+      const canThread =
+        typeof crossOriginIsolated !== "undefined" &&
+        crossOriginIsolated &&
+        typeof SharedArrayBuffer !== "undefined";
+      const threads = canThread
+        ? Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2))
+        : 1;
       const instance = new Maia3({
         variant: "5m",
         url: "/maia/maia3_5m.onnx",
         wasmPaths: "/ort/",
         executionProviders: ["wasm"],
         numThreads: threads,
+        proxy: !canThread,
         onProgress: (loaded: number, total: number) => {
           const pct =
             total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : 50;
@@ -41,7 +67,8 @@ async function getMaia(): Promise<MaiaInstance> {
           });
         },
       });
-      await instance.load();
+      await withTimeout(instance.load(), MAIA_LOAD_TIMEOUT_MS, "Maia 3 load");
+      maiaFailedAt = 0;
       updateEngineStatus({
         maia: "ready",
         maiaProgress: 100,
@@ -49,7 +76,7 @@ async function getMaia(): Promise<MaiaInstance> {
       });
       return instance;
     } catch (err) {
-      maiaFailed = true;
+      maiaFailedAt = Date.now();
       maiaPromise = null;
       const msg = err instanceof Error ? err.message : "Failed to load Maia 3";
       updateEngineStatus({
@@ -66,7 +93,12 @@ async function getMaia(): Promise<MaiaInstance> {
 
 /** Pre-warm Maia 3 in the background when entering a bot game */
 export function preloadMaia() {
-  if (typeof window === "undefined" || maiaPromise || maiaFailed) return;
+  if (
+    typeof window === "undefined" ||
+    maiaPromise ||
+    (maiaFailedAt && Date.now() - maiaFailedAt < MAIA_RETRY_COOLDOWN_MS)
+  )
+    return;
   void getMaia().catch(() => {});
 }
 
@@ -163,15 +195,23 @@ export async function maiaPickBotMove(
             ? 0.55
             : 0.35;
 
-  const result = await maia.predict({
-    fen,
-    priorFens: priorFens.slice(-8),
-    selfElo: targetElo,
-    oppoElo: targetElo,
-    temperature,
-    topP: 0.92,
-    topK: 0,
-  });
+  const runPredict = () =>
+    withTimeout(
+      maia.predict({
+        fen,
+        priorFens: priorFens.slice(-8),
+        selfElo: targetElo,
+        oppoElo: targetElo,
+        temperature,
+        topP: 0.92,
+        topK: 0,
+      }),
+      MAIA_PREDICT_TIMEOUT_MS,
+      "Maia 3 inference",
+    );
+  const next = predictQueue.then(runPredict, runPredict);
+  predictQueue = next.catch(() => {});
+  const result = await next;
 
   // Sort Maia's legal policy distribution by human move probability
   const ranked = [...result.moves.entries()]

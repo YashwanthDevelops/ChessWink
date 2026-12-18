@@ -21,9 +21,9 @@ self.addEventListener("activate", (event) => {
 
 function isAppDocument(url) {
   if (url.origin !== self.location.origin) return false;
-  const path = url.pathname;
+  const path = url.pathname.replace(/\/+$/, "") || "/";
   return path === "/" || path === "/play" || /^\/play\/[a-z0-9-]+$/i.test(path) ||
-    ["/games", "/friends", "/puzzles", "/bots"].includes(path);
+    ["/games", "/friends", "/friends/room", "/puzzles", "/bots"].includes(path);
 }
 
 function isConfirmedAppHtml(response) {
@@ -62,7 +62,7 @@ self.addEventListener("fetch", (event) => {
     const deadline = new Promise((resolve) => {
       timeoutId = setTimeout(() => resolve(null), NETWORK_DEADLINE_MS);
     });
-    const network = fetch(new Request(request, { signal: controller.signal })).catch(() => null);
+    const network = fetch(request, { signal: controller.signal }).catch(() => null);
     const response = await Promise.race([network, deadline]);
     if (!response) {
       controller.abort();

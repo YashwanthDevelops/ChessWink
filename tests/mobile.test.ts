@@ -41,4 +41,10 @@ test("room CORS helper allows Capacitor WebView origins and answers OPTIONS pref
   const preflight = corsPreflight(req);
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), "https://localhost");
+
+  const untrusted = new Request("https://chesswink.onrender.com/api/rooms", {
+    method: "POST",
+    headers: { origin: "https://evil.example" },
+  });
+  assert.equal(corsHeaders(untrusted)["Access-Control-Allow-Origin"], undefined);
 });

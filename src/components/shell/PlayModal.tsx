@@ -18,7 +18,12 @@ export function ModePicker({
   return (
     <div className="segments" role="group" aria-label="Playing mode">
       {(["focus", "coach"] as const).map((m) => (
-        <button key={m} aria-pressed={value === m} onClick={() => change(m)}>
+        <button
+          type="button"
+          key={m}
+          aria-pressed={value === m}
+          onClick={() => change(m)}
+        >
           {m === "focus" ? "Focus" : "Coach"}
         </button>
       ))}
@@ -72,7 +77,9 @@ export function PlayModal({ close }: { close: () => void }) {
           <div>
             <strong>Quick game</strong>
             <small>
-              {bot.name} · {tc} · {mode === "coach" ? "Coach" : "Focus"}
+              {bot.name} ·{" "}
+              {TIME_PRESETS.find((t) => t.id === tc)?.label ?? tc} ·{" "}
+              {mode === "coach" ? "Coach" : "Focus"}
             </small>
           </div>
         </div>

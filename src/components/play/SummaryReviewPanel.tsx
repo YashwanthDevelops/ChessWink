@@ -19,8 +19,11 @@ import {
 } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import { useReview } from "@/engine/client";
-import { cachedReview } from "@/engine/cache";
+import { cachedReview, REVIEW_CACHE_VERSION } from "@/engine/cache";
+import { REVIEW_DEPTH } from "@/engine/stockfishBridge";
+import { apiUrl } from "@/lib/api";
 import {
+  buildFullReview,
   estimateGameRating,
   canRetry,
   findLesson,
@@ -44,7 +47,6 @@ import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider"
 import { soundEngine } from "@/lib/sound";
 import { Sheet } from "@/components/ui/Sheet";
 import { ClassificationIcon } from "@/components/ui/ClassificationIcon";
-import { useEngineStatus } from "@/engine/engineStatus";
 
 const classes = Object.keys(quality) as MoveClassification[];
 function label(m: AnalyzedMove) {
@@ -191,37 +193,183 @@ export function Timeline({
     </div>
   );
 }
+export interface SharedReviewContext {
+  code: string;
+  seatToken: string;
+  matchId: string;
+}
+
+function resolveSharedContext(
+  game: SavedGameRecord,
+  explicit?: SharedReviewContext,
+): SharedReviewContext | null {
+  if (explicit?.code && explicit.seatToken && explicit.matchId) return explicit;
+  if (game.mode !== "friend" || !game.roomCode) return null;
+  try {
+    const token = localStorage.getItem("tempo-room-token-" + game.roomCode);
+    if (!token) return null;
+    const matchId = game.id.startsWith("friend-")
+      ? game.id.slice("friend-".length)
+      : "";
+    if (!matchId) return null;
+    return { code: game.roomCode, seatToken: token, matchId };
+  } catch {
+    return null;
+  }
+}
+
 export function SummaryReviewPanel({
   game,
   children,
   retryPly,
+  roomContext,
 }: {
   game: SavedGameRecord;
   children?: ReactNode;
   retryPly?: number;
+  roomContext?: SharedReviewContext;
 }) {
   const [cached, setCached] = useState<FullGameReview | null | undefined>(
     undefined,
   );
+  const explicitCode = roomContext?.code;
+  const explicitToken = roomContext?.seatToken;
+  const explicitMatchId = roomContext?.matchId;
+  const shared = useMemo(
+    () =>
+      resolveSharedContext(
+        {
+          id: game.id,
+          mode: game.mode,
+          roomCode: game.roomCode,
+        } as SavedGameRecord,
+        explicitCode && explicitToken && explicitMatchId
+          ? {
+              code: explicitCode,
+              seatToken: explicitToken,
+              matchId: explicitMatchId,
+            }
+          : undefined,
+      ),
+    [
+      game.id,
+      game.mode,
+      game.roomCode,
+      explicitCode,
+      explicitToken,
+      explicitMatchId,
+    ],
+  );
+  const syncedRef = useRef<string | null>(null);
+
   useEffect(() => {
     let active = true;
-    cachedReview(game.id)
-      .catch(() => null)
-      .then((v) => {
-        if (active) setCached(v ?? null);
-      });
+    const abort = new AbortController();
+    setCached(undefined);
+
+    async function load() {
+      const local = await cachedReview(game.id).catch(() => undefined);
+      if (!active) return;
+      if (local) {
+        setCached(buildFullReview(local.moves, game.playerColor));
+        return;
+      }
+      if (shared && game.pgn.trim()) {
+        try {
+          const url = apiUrl(
+            `/api/rooms/${encodeURIComponent(shared.code)}/review?matchId=${encodeURIComponent(shared.matchId)}&version=${encodeURIComponent(REVIEW_CACHE_VERSION)}`,
+          );
+          const res = await fetch(url, {
+            cache: "no-store",
+            signal: abort.signal,
+            headers: { Authorization: "Bearer " + shared.seatToken },
+          });
+          if (res.ok) {
+            const data = (await res.json()) as {
+              review?: { pgn?: string; moves?: AnalyzedMove[] } | null;
+            };
+            const stored = data?.review;
+            if (
+              active &&
+              stored?.moves &&
+              stored.pgn?.trim() === game.pgn.trim()
+            ) {
+              const normalized = buildFullReview(
+                stored.moves,
+                game.playerColor,
+              );
+              syncedRef.current = `${shared.matchId}:${REVIEW_CACHE_VERSION}`;
+              setCached(normalized);
+              void cachedReview(game.id, normalized).catch(() => {});
+              return;
+            }
+          }
+        } catch {
+          // Offline or server doesn't have a stored review yet; compute locally.
+        }
+      }
+      if (active) setCached(null);
+    }
+
+    void load();
     return () => {
       active = false;
+      abort.abort();
     };
-  }, [game.id]);
+  }, [game.id, game.pgn, game.playerColor, shared]);
+
   const { review, progress, failed } = useReview(
     cached === null ? game.pgn : null,
     game.playerColor,
     cached ?? undefined,
   );
+
   useEffect(() => {
-    if (review && !cached) void cachedReview(game.id, review).catch(() => {});
-  }, [game.id, review, cached]);
+    if (!review || cached) return;
+    void cachedReview(game.id, review).catch(() => {});
+    if (!shared || !game.pgn.trim()) return;
+    const syncKey = `${shared.matchId}:${REVIEW_CACHE_VERSION}`;
+    if (syncedRef.current === syncKey) return;
+    syncedRef.current = syncKey;
+
+    let active = true;
+    void fetch(
+      apiUrl(`/api/rooms/${encodeURIComponent(shared.code)}/review`),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + shared.seatToken,
+        },
+        body: JSON.stringify({
+          matchId: shared.matchId,
+          version: REVIEW_CACHE_VERSION,
+          pgn: game.pgn,
+          moves: review.moves,
+        }),
+      },
+    )
+      .then(async (res) => {
+        if (!active || !res.ok) return;
+        const data = (await res.json()) as {
+          review?: { moves?: AnalyzedMove[] } | null;
+        };
+        if (active && data?.review?.moves) {
+          const canonical = buildFullReview(
+            data.review.moves,
+            game.playerColor,
+          );
+          setCached(canonical);
+          void cachedReview(game.id, canonical).catch(() => {});
+        }
+      })
+      .catch(() => {
+        // Local deterministic review is already identical across devices.
+      });
+    return () => {
+      active = false;
+    };
+  }, [game.id, game.pgn, game.playerColor, review, cached, shared]);
   if (!review) {
     const currentProgress =
       progress && progress.total > 0 ? progress : undefined;
@@ -741,12 +889,55 @@ function Replay({
     soundEngine.play(verdict ? "best" : "click");
   }
   const explanation = m ? quality[m.classification] : null;
-  const engineStatus = useEngineStatus();
   const opponentElo = game.botId
     ? BOT_ROSTER.find((b) => b.id === game.botId)?.elo
     : undefined;
+  const whiteResult =
+    game.result === "unfinished"
+      ? null
+      : game.result === "draw"
+        ? "draw"
+        : (game.result === "win") === white
+          ? "win"
+          : "loss";
+  const blackResult =
+    whiteResult === null
+      ? null
+      : whiteResult === "draw"
+        ? "draw"
+        : whiteResult === "win"
+          ? "loss"
+          : "win";
+  const showDualRatings = game.mode !== "bot";
+  const whiteEstRating =
+    showDualRatings &&
+    whiteResult !== null &&
+    whiteCanEstimate &&
+    whiteAccuracy !== null
+      ? estimateGameRating({
+          accuracy: whiteAccuracy,
+          counts: review.whiteCounts,
+          moveCount: review.whiteDecisions,
+          result: whiteResult,
+        })
+      : null;
+  const blackEstRating =
+    showDualRatings &&
+    blackResult !== null &&
+    blackCanEstimate &&
+    blackAccuracy !== null
+      ? estimateGameRating({
+          accuracy: blackAccuracy,
+          counts: review.blackCounts,
+          moveCount: review.blackDecisions,
+          result: blackResult,
+        })
+      : null;
   const estRating =
-    game.result !== "unfinished" && canEstimate && myAccuracy !== null
+    !showDualRatings &&
+    game.result !== "unfinished" &&
+    canEstimate &&
+    myAccuracy !== null
       ? estimateGameRating({
           accuracy: myAccuracy,
           counts,
@@ -951,10 +1142,15 @@ function Replay({
                     <strong>
                       {whiteCanEstimate ? `${whiteAccuracy}%` : "—"}
                     </strong>
+                    {whiteEstRating !== null && (
+                      <span className="acc-rating">
+                        Est. ~{whiteEstRating}
+                      </span>
+                    )}
                   </div>
                   {estRating !== null && (
                     <div className="acc-est">
-                      <small>Game rating</small>
+                      <small>Your rating</small>
                       <strong>~{estRating}</strong>
                     </div>
                   )}
@@ -970,6 +1166,11 @@ function Replay({
                     <strong>
                       {blackCanEstimate ? `${blackAccuracy}%` : "—"}
                     </strong>
+                    {blackEstRating !== null && (
+                      <span className="acc-rating">
+                        Est. ~{blackEstRating}
+                      </span>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -1210,7 +1411,7 @@ function Replay({
                 </div>
               ) : null}
               <p className="muted">
-                {engineStatus.stockfishLabel} · {review.openingName}
+                Stockfish 19 · Depth {REVIEW_DEPTH} · {review.openingName}
               </p>
               <div className="flex gap-2 mt-3">
                 <button

@@ -25,42 +25,8 @@
   font-family: var(--font-mono);
   font-size: 16px;
 }
-.replay:hover {
+.replay:hover:not(:disabled) {
   background: #6741ff50;
-}
-@media (min-width: 901px) and (min-height: 601px) {
-  .finish {
-    justify-content: center;
-  }
-  .result {
-    flex-direction: column;
-    text-align: center;
-    gap: 14px;
-    padding-bottom: 24px;
-  }
-  .result strong {
-    margin-inline: auto;
-    letter-spacing: 0.06em;
-  }
-  .result p {
-    margin-top: 6px;
-  }
-  .result .icon {
-    width: 72px;
-    height: 72px;
-    border-radius: 23px;
-  }
-  .result .icon svg {
-    width: 40px;
-    height: 40px;
-  }
-  .actions {
-    display: grid !important;
-    grid-template-columns: 1fr 1fr;
-  }
-  .actions > button:first-child:nth-last-child(3) {
-    grid-column: 1/-1;
-  }
 }
 .reveal {
   animation: arrive 260ms ease-out both;
@@ -116,4 +82,39 @@
 }
 .actions > p {
   width: 100%;
+  grid-column: 1 / -1;
+}
+@media (min-width: 901px) and (min-height: 601px) {
+  .finish {
+    justify-content: center;
+  }
+  .result {
+    flex-direction: column;
+    text-align: center;
+    gap: 14px;
+    padding-bottom: 24px;
+  }
+  .result strong {
+    margin-inline: auto;
+    letter-spacing: 0.06em;
+  }
+  .result p {
+    margin-top: 6px;
+  }
+  .result .icon {
+    width: 72px;
+    height: 72px;
+    border-radius: 23px;
+  }
+  .result .icon svg {
+    width: 40px;
+    height: 40px;
+  }
+  .actions {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+  }
+  .actions > button:first-child:nth-last-child(3) {
+    grid-column: 1 / -1;
+  }
 }

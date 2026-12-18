@@ -9,7 +9,7 @@ const headers = {
 
 export const dynamic = "force-dynamic";
 
-/** A body-free signal that the app process is awake and can serve requests. */
+/** Lightweight JSON readiness signal that the app process is awake and can serve requests. */
 export function GET() {
   return NextResponse.json({ ready: true }, { headers });
 }

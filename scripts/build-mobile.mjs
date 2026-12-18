@@ -20,10 +20,12 @@ function restore() {
   }
 }
 
-process.on("SIGINT", () => {
-  restore();
-  process.exit(130);
-});
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => {
+    restore();
+    process.exit(sig === "SIGINT" ? 130 : 143);
+  });
+}
 
 mkdirSync(stashDir, { recursive: true });
 try {
@@ -52,6 +54,13 @@ try {
     if (!existsSync(resolve(root, required))) {
       throw new Error(`Mobile export missing required asset: ${required}`);
     }
+  }
+  // Remove multi-threaded Stockfish artifacts that cannot run in Capacitor without COOP/COEP
+  for (const unused of [
+    "out/stockfish/stockfish-19-lite.js",
+    "out/stockfish/stockfish-19-lite.wasm",
+  ]) {
+    rmSync(resolve(root, unused), { force: true });
   }
   console.log("\n✓ Mobile static export ready in ./out (with offline Maia 3 & Stockfish 19)");
 } finally {

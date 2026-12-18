@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ClockPill } from "@/components/ui/ClockPill";
 import { BotAvatar, type BotMood } from "@/components/chess/BotAvatar";
@@ -20,6 +21,9 @@ export function Player({
   inc = 0,
   pulse = 0,
   chatBubble = null,
+  overlay = null,
+  action = null,
+  elevated = false,
 }: {
   name: string;
   side: Side;
@@ -32,10 +36,26 @@ export function Player({
   inc?: number;
   pulse?: number;
   chatBubble?: { id: string; text: string } | null;
+  overlay?: ReactNode;
+  action?: ReactNode;
+  elevated?: boolean;
 }) {
   const zen = useDesignStore((s) => s.zen);
+  const trailingClock =
+    time !== undefined ? (
+      <ClockPill
+        active={active}
+        timeMs={time}
+        incrementSec={inc}
+        incrementPulseKey={pulse}
+      />
+    ) : active ? (
+      <i className="turn-dot" />
+    ) : null;
+
   return (
-    <div className="player-row">
+    <div className="player-row" data-elevated={elevated ? "true" : undefined}>
+      {!zen && overlay}
       {zen ? (
         <strong>{side === "w" ? "White" : "Black"}</strong>
       ) : (
@@ -86,16 +106,14 @@ export function Player({
           </div>
         </>
       )}
-      {time !== undefined ? (
-        <ClockPill
-          active={active}
-          timeMs={time}
-          incrementSec={inc}
-          incrementPulseKey={pulse}
-        />
-      ) : active ? (
-        <i className="turn-dot" />
-      ) : null}
+      {!zen && action ? (
+        <div className="player-end">
+          {action}
+          {trailingClock}
+        </div>
+      ) : (
+        trailingClock
+      )}
     </div>
   );
 }

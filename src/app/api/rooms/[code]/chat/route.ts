@@ -43,7 +43,16 @@ export async function POST(request: Request, { params }: RouteContext) {
   const token = seatToken(request);
   if (!token) return failure(request, "Seat token required", 401);
   const { code } = await params;
-  const body: unknown = await request.json().catch(() => null);
+  const raw = await request.text().catch(() => null);
+  if (raw === null || raw.length > 8_192) {
+    return failure(request, "Invalid request body", raw === null ? 400 : 413);
+  }
+  let body: unknown = null;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return failure(request, "Invalid request body", 400);
+  }
   if (!body || typeof body !== "object" || Array.isArray(body))
     return failure(request, "Invalid request body", 400);
   const { matchId, clientId, text } = body as Record<string, unknown>;

@@ -36,13 +36,15 @@ export function ClockPill({
   className,
 }: ClockPillProps) {
   const reduced = useEffectiveReducedMotion();
-  const isUrgent = active && timeMs > 0 && timeMs < 20_000;
+  const isUrgent = timeMs <= 0 || (active && timeMs < 20_000);
+  const formatted = formatChessClock(timeMs);
 
   return (
     <div className={cn("relative inline-flex items-center", className)}>
       <div
+        aria-label={`Time remaining ${formatted}`}
         className={cn(
-          "inline-flex items-center gap-2 rounded-[var(--radius-sm)] px-3 py-1.5",
+          "clock-pill inline-flex items-center gap-2 rounded-[var(--radius-sm)] px-3 py-1.5",
           "font-mono text-base font-bold tabular-nums tracking-tight select-none",
           "border transition-[background-color,color,border-color] duration-150",
           isUrgent
@@ -60,7 +62,7 @@ export function ClockPill({
           )}
           aria-hidden="true"
         />
-        <span>{formatChessClock(timeMs)}</span>
+        <span>{formatted}</span>
       </div>
 
       {/* Increment +2s micro-pop */}
@@ -78,6 +80,7 @@ export function ClockPill({
             }
             exit={{ opacity: 0, y: reduced ? 0 : -22 }}
             transition={{ duration: 0.85, ease: "easeOut" }}
+            aria-hidden="true"
             className="pointer-events-none absolute -top-1 right-1 font-mono text-xs font-extrabold tabular-nums"
             style={{ color: "var(--clock-increment-ink)" }}
           >

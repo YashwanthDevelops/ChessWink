@@ -33,24 +33,32 @@ export default function FriendsPage() {
 
   const [joinCode, setJoinCode] = React.useState("");
   const [creating, setCreating] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [createError, setCreateError] = React.useState<string | null>(null);
+  const [joinError, setJoinError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setNameInput(displayName);
+  }, [displayName]);
 
   const activePreset =
     TIME_PRESETS.find((t) => t.id === selectedTc) ?? TIME_PRESETS[3];
 
   const handleCreate = async () => {
-    setError(null);
+    setCreateError(null);
     setCreating(true);
     soundEngine.play("click");
 
     const cleanName = nameInput.trim() || "Player 1";
     setDisplayName(cleanName);
 
-    const whiteBaseSec = timeOdds ? whiteMins * 60 : activePreset.baseSec;
-    const blackBaseSec = timeOdds ? blackMins * 60 : activePreset.baseSec;
-    const finalInc = timeOdds ? incSec : activePreset.incSec;
+    const safeWhiteMins = Math.max(1, Math.min(60, Math.round(whiteMins || 1)));
+    const safeBlackMins = Math.max(1, Math.min(60, Math.round(blackMins || 1)));
+    const safeIncSec = Math.max(0, Math.min(30, Math.round(incSec || 0)));
+    const whiteBaseSec = timeOdds ? safeWhiteMins * 60 : activePreset.baseSec;
+    const blackBaseSec = timeOdds ? safeBlackMins * 60 : activePreset.baseSec;
+    const finalInc = timeOdds ? safeIncSec : activePreset.incSec;
     const label = timeOdds
-      ? `${whiteMins}v${blackMins} + ${incSec}`
+      ? `${safeWhiteMins}v${safeBlackMins} + ${safeIncSec}`
       : activePreset.label;
 
     try {
@@ -68,7 +76,7 @@ export default function FriendsPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.room?.code) {
-        setError(data.error ?? "Could not create room");
+        setCreateError(data.error ?? "Could not create room");
         setCreating(false);
         return;
       }
@@ -84,16 +92,26 @@ export default function FriendsPage() {
 
       router.push(friendRoomHref(data.room.code));
     } catch {
-      setError("Network error creating match room");
+      setCreateError("Network error creating match room");
       setCreating(false);
     }
   };
 
+  const extractRoomCode = (raw: string) => {
+    const trimmed = raw.trim();
+    const urlMatch =
+      /\/play\/([A-Z0-9]{6})(?:[/?#]|$)/i.exec(trimmed) ??
+      /[?&]code=([A-Z0-9]{6})(?:&|$)/i.exec(trimmed);
+    if (urlMatch) return urlMatch[1].toUpperCase();
+    return trimmed.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  };
+
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = joinCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    setJoinError(null);
+    const cleaned = extractRoomCode(joinCode);
     if (cleaned.length !== 6) {
-      setError("Enter a valid 6-character match code");
+      setJoinError("Enter a valid 6-character match code");
       return;
     }
     soundEngine.play("click");
@@ -115,7 +133,8 @@ export default function FriendsPage() {
           aria-pressed={tab === "create"}
           onClick={() => {
             setTab("create");
-            setError(null);
+            setCreateError(null);
+            setJoinError(null);
           }}
         >
           Create
@@ -125,7 +144,8 @@ export default function FriendsPage() {
           aria-pressed={tab === "join"}
           onClick={() => {
             setTab("join");
-            setError(null);
+            setCreateError(null);
+            setJoinError(null);
           }}
         >
           Join
@@ -193,7 +213,9 @@ export default function FriendsPage() {
                   max={60}
                   value={whiteMins}
                   onChange={(e) =>
-                    setWhiteMins(Math.max(1, Number(e.target.value)))
+                    setWhiteMins(
+                      Math.max(1, Math.min(60, Number(e.target.value) || 1)),
+                    )
                   }
                 />
               </label>
@@ -205,7 +227,9 @@ export default function FriendsPage() {
                   max={60}
                   value={blackMins}
                   onChange={(e) =>
-                    setBlackMins(Math.max(1, Number(e.target.value)))
+                    setBlackMins(
+                      Math.max(1, Math.min(60, Number(e.target.value) || 1)),
+                    )
                   }
                 />
               </label>
@@ -217,7 +241,9 @@ export default function FriendsPage() {
                   max={30}
                   value={incSec}
                   onChange={(e) =>
-                    setIncSec(Math.max(0, Number(e.target.value)))
+                    setIncSec(
+                      Math.max(0, Math.min(30, Number(e.target.value) || 0)),
+                    )
                   }
                 />
               </label>
@@ -248,9 +274,9 @@ export default function FriendsPage() {
             ))}
           </div>
 
-          {error && tab === "create" && (
+          {createError && (
             <p role="alert" className="form-error mt-3">
-              {error}
+              {createError}
             </p>
           )}
 
@@ -275,22 +301,41 @@ export default function FriendsPage() {
           <form onSubmit={handleJoinSubmit} className="panel">
             <h2>Have a match code?</h2>
             <p className="muted mt-1 mb-4">
-              Enter the 6-character code your friend shared (e.g. K7M-2P9).
+              Enter the 6-character code or paste an invite link from your
+              friend (e.g. K7M-2P9).
             </p>
+            <label className="field mb-3 mobile-only-join-name">
+              Your display name
+              <input
+                type="text"
+                maxLength={20}
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Friend"
+              />
+            </label>
             <label className="field">
               Match code
               <input
                 type="text"
                 className="code-input"
                 value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setJoinError(null);
+                  setJoinCode(
+                    val.includes("/") || val.includes("?")
+                      ? extractRoomCode(val)
+                      : val.toUpperCase().slice(0, 7),
+                  );
+                }}
                 placeholder="K7M-2P9"
-                maxLength={7}
+                maxLength={120}
               />
             </label>
-            {error && tab === "join" && (
+            {joinError && (
               <p role="alert" className="form-error mt-3">
-                {error}
+                {joinError}
               </p>
             )}
             <button type="submit" className="sub w-full mt-4">

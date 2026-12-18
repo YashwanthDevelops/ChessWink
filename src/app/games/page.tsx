@@ -111,9 +111,18 @@ function History() {
             <div className="history">
               {savedGames.map((g) => {
                 const chess = new Chess();
-                if (!g.fen && g.pgn) chess.loadPgn(g.pgn);
+                if (!g.fen && g.pgn) {
+                  try {
+                    chess.loadPgn(g.pgn);
+                  } catch {
+                    // fallback to starting position if stored PGN is malformed
+                  }
+                }
                 return (
-                  <Link href={"/games?review=" + g.id} key={g.id}>
+                  <Link
+                    href={"/games?review=" + encodeURIComponent(g.id)}
+                    key={g.id}
+                  >
                     <div aria-hidden="true" className="thumb">
                       <StaticMiniBoard
                         fen={g.fen ?? chess.fen()}

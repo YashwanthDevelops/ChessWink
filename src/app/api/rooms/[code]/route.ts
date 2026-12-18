@@ -35,7 +35,14 @@ export async function POST(
   const headers = corsHeaders(req);
   const { code } = await context.params;
   try {
-    const body = await req.json();
+    const raw = await req.text();
+    if (raw.length > 8_192) {
+      return NextResponse.json(
+        { error: "Request too large" },
+        { status: 413, headers },
+      );
+    }
+    const body = JSON.parse(raw);
 
     if (body.type === "join") {
       const res = joinRoom(code, String(body.name ?? "Friend"), body.seatToken);
@@ -76,8 +83,13 @@ export async function POST(
       });
       if (!res.ok) {
         return NextResponse.json(
-          { error: res.error },
-          { status: 400, headers },
+          {
+            error: res.error,
+            ...(res.retryAfterMs !== undefined
+              ? { retryAfterMs: res.retryAfterMs }
+              : {}),
+          },
+          { status: res.status ?? 400, headers },
         );
       }
       return NextResponse.json(res, { headers });

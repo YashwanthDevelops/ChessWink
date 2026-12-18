@@ -10,7 +10,15 @@ import {
   type FullGameReview,
 } from "./reviewEngine";
 import { getBookMoves, pickBookMove } from "./openingBook";
-import { updateEngineStatus } from "./engineStatus";
+import { getEngineStatus, updateEngineStatus } from "./engineStatus";
+
+/**
+ * Fixed single-threaded depth & hash used for canonical game reviews so
+ * desktop (multi-threaded) and mobile/Capacitor (single-threaded) players
+ * compute the exact same Stockfish 19 evaluations and accuracy for a game.
+ */
+export const REVIEW_DEPTH = 10;
+const REVIEW_HASH_MB = 16;
 
 export interface UciLine {
   multipv: number;
@@ -86,6 +94,9 @@ function mateToCp(mate: number): number {
 }
 
 class StockfishEngine {
+  private readonly forceSingleThread: boolean;
+  private readonly hashMb: number;
+  private readonly reportStatus: boolean;
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
   private lineListeners = new Set<(line: string) => void>();
@@ -97,14 +108,44 @@ class StockfishEngine {
   private lastElo = 1500;
   private multiThreaded = false;
   private threads = 1;
-  private failed = false;
+  private onCrash: ((err: Error) => void) | null = null;
+
+  constructor(options?: {
+    forceSingleThread?: boolean;
+    hashMb?: number;
+    reportStatus?: boolean;
+  }) {
+    this.forceSingleThread = Boolean(options?.forceSingleThread);
+    this.hashMb = options?.hashMb ?? 32;
+    this.reportStatus = options?.reportStatus ?? true;
+  }
+
+  private resetWorker(reason?: Error) {
+    if (this.worker) {
+      try {
+        this.worker.terminate();
+      } catch {
+        // ignore
+      }
+      this.worker = null;
+    }
+    this.readyPromise = null;
+    this.lineListeners.clear();
+    this.lastMultiPv = 1;
+    this.lastLimitStrength = false;
+    this.lastElo = 1500;
+    if (reason && this.onCrash) {
+      const cb = this.onCrash;
+      this.onCrash = null;
+      cb(reason);
+    }
+  }
 
   private ensureReady(): Promise<void> {
-    if (this.failed) return Promise.reject(new Error("Stockfish unavailable"));
     if (this.readyPromise) return this.readyPromise;
     this.readyPromise = new Promise<void>((resolve, reject) => {
       if (typeof window === "undefined" || typeof Worker === "undefined") {
-        this.failed = true;
+        this.readyPromise = null;
         updateEngineStatus({
           stockfish: "error",
           lastError: "Web Workers unavailable in this browser",
@@ -114,6 +155,7 @@ class StockfishEngine {
       }
 
       const canThread =
+        !this.forceSingleThread &&
         typeof crossOriginIsolated !== "undefined" &&
         crossOriginIsolated &&
         typeof SharedArrayBuffer !== "undefined";
@@ -125,19 +167,19 @@ class StockfishEngine {
         ? "/stockfish/stockfish-19-lite.js"
         : "/stockfish/stockfish-19-lite-single.js";
 
-      updateEngineStatus({
-        stockfish: "loading",
-        stockfishThreads: this.threads,
-        stockfishLabel: `Loading Stockfish 19…`,
-      });
+      if (this.reportStatus || getEngineStatus().stockfish === "idle") {
+        updateEngineStatus({
+          stockfish: "loading",
+          stockfishThreads: this.threads,
+          stockfishLabel: `Loading Stockfish 19…`,
+        });
+      }
 
       let settled = false;
       const timer = setTimeout(() => {
         if (!settled) {
           settled = true;
-          this.failed = true;
-          this.worker?.terminate();
-          this.worker = null;
+          this.resetWorker();
           updateEngineStatus({
             stockfish: "error",
             lastError: "Stockfish 19 initialization timed out",
@@ -158,15 +200,22 @@ class StockfishEngine {
           }
         };
         w.onerror = () => {
+          const err = new Error("Stockfish worker error");
           if (!settled) {
             settled = true;
             clearTimeout(timer);
-            this.failed = true;
+            this.resetWorker();
             updateEngineStatus({
               stockfish: "error",
               lastError: "Stockfish 19 worker failed to start",
             });
-            reject(new Error("Stockfish worker error"));
+            reject(err);
+          } else {
+            this.resetWorker(err);
+            updateEngineStatus({
+              stockfish: "error",
+              lastError: "Stockfish 19 worker crashed",
+            });
           }
         };
 
@@ -177,20 +226,22 @@ class StockfishEngine {
             if (this.multiThreaded) {
               w.postMessage(`setoption name Threads value ${this.threads}`);
             }
-            w.postMessage("setoption name Hash value 32");
+            w.postMessage(`setoption name Hash value ${this.hashMb}`);
             w.postMessage("isready");
           } else if (line === "readyok" && sawUciOk && !settled) {
             settled = true;
             clearTimeout(timer);
             this.lineListeners.delete(onInit);
-            updateEngineStatus({
-              stockfish: "ready",
-              stockfishThreads: this.threads,
-              stockfishLabel: this.multiThreaded
-                ? `Stockfish 19 · ${this.threads} threads`
-                : "Stockfish 19",
-              lastError: null,
-            });
+            if (this.reportStatus || getEngineStatus().stockfish !== "ready") {
+              updateEngineStatus({
+                stockfish: "ready",
+                stockfishThreads: this.threads,
+                stockfishLabel: this.multiThreaded
+                  ? `Stockfish 19 · ${this.threads} threads`
+                  : "Stockfish 19",
+                lastError: null,
+              });
+            }
             resolve();
           }
         };
@@ -198,7 +249,7 @@ class StockfishEngine {
         w.postMessage("uci");
       } catch (err) {
         clearTimeout(timer);
-        this.failed = true;
+        this.resetWorker();
         updateEngineStatus({
           stockfish: "error",
           lastError:
@@ -245,15 +296,26 @@ class StockfishEngine {
     }
   }
 
-  private waitReady(): Promise<void> {
-    return new Promise<void>((resolve) => {
+  private waitReady(timeoutMs = 4000): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
       const w = this.worker;
       if (!w) {
-        resolve();
+        reject(new Error("Stockfish worker closed"));
         return;
       }
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          this.lineListeners.delete(onLine);
+          this.resetWorker();
+          reject(new Error("Stockfish readyok timed out"));
+        }
+      }, timeoutMs);
       const onLine = (line: string) => {
-        if (line === "readyok") {
+        if (line === "readyok" && !settled) {
+          settled = true;
+          clearTimeout(timer);
           this.lineListeners.delete(onLine);
           resolve();
         }
@@ -269,7 +331,9 @@ class StockfishEngine {
     limitStrength?: boolean;
     elo?: number;
     depth?: number;
-    movetimeMs: number;
+    movetimeMs?: number;
+    timeoutMs?: number;
+    resetGame?: boolean;
     priority: "high" | "normal";
   }): Promise<SearchResult> {
     await this.ensureReady();
@@ -302,29 +366,60 @@ class StockfishEngine {
         this.lastElo = elo;
         optionsChanged = true;
       }
+      if (params.resetGame) {
+        w.postMessage("ucinewgame");
+        optionsChanged = true;
+      }
       if (optionsChanged) {
         await this.waitReady();
       }
 
-      return new Promise<SearchResult>((resolve) => {
+      const strictDepth = Boolean(params.depth && params.movetimeMs === undefined);
+      const guardMs =
+        params.timeoutMs ??
+        (params.movetimeMs !== undefined ? params.movetimeMs + 2000 : 20000);
+
+      return new Promise<SearchResult>((resolve, reject) => {
         const byPv = new Map<number, UciLine>();
         let done = false;
+        let timedOut = false;
 
         const finish = (bestUci: string | null) => {
           if (done) return;
           done = true;
           clearTimeout(guard);
+          this.onCrash = null;
           this.lineListeners.delete(onLine);
           const lines = [...byPv.values()].sort(
             (a, b) => a.multipv - b.multipv,
           );
+          if (timedOut) {
+            // Reset worker so any late bestmove cannot resolve the next queued search.
+            this.resetWorker();
+          }
+          if (
+            strictDepth &&
+            timedOut &&
+            (!lines[0] || lines[0].depth < (params.depth ?? 0))
+          ) {
+            reject(new Error("Stockfish fixed-depth search timed out"));
+            return;
+          }
           resolve({ bestUci, lines });
         };
 
+        this.onCrash = (err) => {
+          if (done) return;
+          done = true;
+          clearTimeout(guard);
+          reject(err);
+        };
+
         const guard = setTimeout(() => {
+          timedOut = true;
           w.postMessage("stop");
           setTimeout(() => finish(byPv.get(1)?.uci ?? null), 140);
-        }, params.movetimeMs + 2000);
+        }, guardMs);
 
         const onLine = (line: string) => {
           if (
@@ -380,9 +475,12 @@ class StockfishEngine {
 
         this.lineListeners.add(onLine);
         w.postMessage(`position fen ${params.fen}`);
-        const goCmd = params.depth
-          ? `go depth ${params.depth} movetime ${params.movetimeMs}`
-          : `go movetime ${params.movetimeMs}`;
+        const goCmd =
+          params.depth && params.movetimeMs === undefined
+            ? `go depth ${params.depth}`
+            : params.depth
+              ? `go depth ${params.depth} movetime ${params.movetimeMs}`
+              : `go movetime ${params.movetimeMs ?? 400}`;
         w.postMessage(goCmd);
       });
     });
@@ -392,6 +490,15 @@ class StockfishEngine {
 let singleton: StockfishEngine | null = null;
 function getEngine(): StockfishEngine {
   return (singleton ??= new StockfishEngine());
+}
+
+let reviewSingleton: StockfishEngine | null = null;
+function getReviewEngine(): StockfishEngine {
+  return (reviewSingleton ??= new StockfishEngine({
+    forceSingleThread: true,
+    hashMb: REVIEW_HASH_MB,
+    reportStatus: false,
+  }));
 }
 
 const evalCache = new Map<string, PositionEval>();
@@ -604,10 +711,9 @@ export async function stockfishHint(fen: string): Promise<{
 async function evaluatePosition(
   fen: string,
   depth: number,
-  movetimeMs: number,
 ): Promise<PositionEval> {
-  // The half-move clock matters for draws, even on otherwise identical boards.
-  const key = fen;
+  // Include fixed depth and full FEN (half-move clock matters for 50-move draws).
+  const key = `d${depth}:${fen}`;
   const cached = evalCache.get(key);
   if (cached) return cached;
 
@@ -634,13 +740,14 @@ async function evaluatePosition(
   }
 
   const legalCount = chess.moves().length;
-  const engine = getEngine();
+  const engine = getReviewEngine();
   const res = await engine.search({
     fen,
     multiPv: Math.min(2, legalCount),
     limitStrength: false,
     depth,
-    movetimeMs,
+    resetGame: true,
+    timeoutMs: 20000,
     priority: "normal",
   });
 
@@ -764,23 +871,7 @@ export async function stockfishAnalyzePgn(
     }
   }
 
-  const remainingToAnalyze = verbose.length - reuseCount;
-  const engine = getEngine();
-  const mt = engine.isMultiThreaded();
-  const depth =
-    remainingToAnalyze <= 4
-      ? mt
-        ? 15
-        : 13
-      : remainingToAnalyze <= 24
-        ? mt
-          ? 13
-          : 11
-        : mt
-          ? 12
-          : 10;
-  const movetimeMs =
-    remainingToAnalyze <= 4 ? 220 : remainingToAnalyze <= 24 ? 125 : 85;
+  const depth = REVIEW_DEPTH;
 
   const moves: AnalyzedMove[] = previous.slice(0, reuseCount);
   const sanHistory = verbose.slice(0, reuseCount).map((m) => m.san);
@@ -792,9 +883,9 @@ export async function stockfishAnalyzePgn(
     sanHistory.push(m.san);
     const ply = i + 1;
 
-    const beforeEval = await evaluatePosition(m.before, depth, movetimeMs);
+    const beforeEval = await evaluatePosition(m.before, depth);
     if (isCancelled()) return null;
-    const afterEval = await evaluatePosition(m.after, depth, movetimeMs);
+    const afterEval = await evaluatePosition(m.after, depth);
     if (isCancelled()) return null;
     onProgress?.(ply, verbose.length);
 

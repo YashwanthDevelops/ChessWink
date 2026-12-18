@@ -25,9 +25,10 @@ export default function Bots() {
       </p>
       <div className="bot-layout">
         <div>
-          <div className="filters">
+          <div className="filters" role="group" aria-label="Bot difficulty">
             {["All", ...new Set(BOT_ROSTER.map((b) => b.tier))].map((t) => (
               <button
+                type="button"
                 key={t}
                 aria-pressed={tier === t}
                 onClick={() => {
@@ -44,6 +45,7 @@ export default function Bots() {
             {BOT_ROSTER.filter((b) => tier === "All" || b.tier === tier).map(
               (b) => (
                 <button
+                  type="button"
                   key={b.id}
                   aria-pressed={bot.id === b.id}
                   onClick={() => select(b)}
@@ -58,10 +60,26 @@ export default function Bots() {
                     <small>{b === recommended ? "Recommended" : b.tier}</small>
                   </span>
                   {s.botCrowns[b.id] && (
-                    <Crown
-                      weight="fill"
-                      color={s.botCrowns[b.id] === "gold" ? "gold" : "silver"}
-                    />
+                    <span
+                      title={
+                        s.botCrowns[b.id] === "gold"
+                          ? "Defeated in Focus mode"
+                          : "Defeated in Coach mode"
+                      }
+                      aria-label={
+                        s.botCrowns[b.id] === "gold"
+                          ? "Gold crown: defeated in Focus mode"
+                          : "Silver crown: defeated in Coach mode"
+                      }
+                    >
+                      <Crown
+                        weight="fill"
+                        color={
+                          s.botCrowns[b.id] === "gold" ? "gold" : "silver"
+                        }
+                        aria-hidden="true"
+                      />
+                    </span>
                   )}
                   <b>{b.elo}</b>
                 </button>
@@ -83,9 +101,10 @@ export default function Bots() {
           <h3>Playing mode</h3>
           <ModePicker value={mode} change={setMode} />
           <h3>Play as</h3>
-          <div className="segments">
+          <div className="segments" role="group" aria-label="Play as">
             {["w", "random", "b"].map((v, i) => (
               <button
+                type="button"
                 key={v}
                 aria-pressed={side === v}
                 onClick={() => setSide(v)}
@@ -109,6 +128,7 @@ export default function Bots() {
             ))}
           </div>
           <button
+            type="button"
             className="primary w-full mt-5"
             onClick={() =>
               router.push(

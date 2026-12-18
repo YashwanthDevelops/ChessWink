@@ -32,6 +32,7 @@ export interface SavedGameRecord {
   summaryModeUsed: Mode;
   pgn: string;
   fen?: string;
+  roomCode?: string;
 }
 export const defaults = {
   boardTheme: "sage" as BoardThemeId,
@@ -40,6 +41,7 @@ export const defaults = {
   soundEnabled: true,
   moveSounds: true,
   captureSounds: true,
+  hapticsEnabled: true,
   showLegalDots: true,
   showThreats: false,
   coordinates: true,
@@ -47,6 +49,7 @@ export const defaults = {
   zen: false,
   botSpeech: false,
   celebrations: true,
+  emotesMuted: false,
 };
 type Preferences = typeof defaults;
 type Activity = Record<number, { games: number; puzzles: string[] }>;

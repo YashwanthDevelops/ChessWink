@@ -94,7 +94,12 @@ export function MoveClassificationFX({
   })();
 
   return (
-    <>
+    <motion.div
+      key={`fx-root-${classification}-${fxKey}`}
+      initial={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: reduced ? 0.08 : 0.14 } }}
+      className="pointer-events-none absolute inset-0"
+    >
       {/* Optional dramatic spotlight vignette dimming non-active squares */}
       {!reduced && spotlight && (
         <motion.div
@@ -146,17 +151,21 @@ export function MoveClassificationFX({
               style={{ borderColor: meta.colorVar }}
             />
             {[0, 60, 120, 180, 240, 300].map((deg) => (
-              <motion.span
+              <span
                 key={deg}
-                initial={{ opacity: 0.95, scaleY: 0.2 }}
-                animate={{ opacity: 0, scaleY: 1.35 }}
-                transition={{ duration: 0.52, ease: "easeOut" }}
-                className="absolute left-1/2 top-1/2 h-4 w-[2.5px] -translate-x-1/2 -translate-y-full origin-bottom rounded-full"
+                className="absolute left-1/2 top-1/2 h-4 w-[2.5px] origin-bottom"
                 style={{
-                  backgroundColor: meta.colorVar,
                   transform: `translate(-50%, -100%) rotate(${deg + 30}deg) translateY(-12px)`,
                 }}
-              />
+              >
+                <motion.span
+                  initial={{ opacity: 0.95, scaleY: 0.2 }}
+                  animate={{ opacity: 0, scaleY: 1.35 }}
+                  transition={{ duration: 0.52, ease: "easeOut" }}
+                  className="block size-full origin-bottom rounded-full"
+                  style={{ backgroundColor: meta.colorVar }}
+                />
+              </span>
             ))}
           </>
         )}
@@ -209,6 +218,7 @@ export function MoveClassificationFX({
               top: row === 0 ? "5%" : "-8%",
               right: extendLeft ? (col === 7 ? "36%" : "24%") : undefined,
               left: extendLeft ? undefined : "102%",
+              maxWidth: "min(220px, 55vw)",
               fontSize: "clamp(10px, 1.3vw, 13px)",
               backgroundColor: pillBg,
               color: pillInk,
@@ -234,6 +244,6 @@ export function MoveClassificationFX({
           <ClassificationIcon classification={classification} />
         </motion.span>
       </div>
-    </>
+    </motion.div>
   );
 }

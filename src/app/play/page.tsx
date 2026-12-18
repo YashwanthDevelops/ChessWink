@@ -201,7 +201,10 @@ function Game({
   const fen = last?.after ?? new Chess().fen();
   const material = useMemo(() => computeMaterial(new Chess(fen)), [fen]);
   const orientation = flip ? (player === "w" ? "b" : "w") : player;
-  const { review, failed } = useReview(ended ? null : game.pgn, player);
+  const { review, failed } = useReview(
+    ended || mode !== "coach" ? null : game.pgn,
+    player,
+  );
   const current = review?.moves[view - 1],
     lesson = review?.moves.slice(0, view).findLast((m) => m.color === player);
   const evalPawns =

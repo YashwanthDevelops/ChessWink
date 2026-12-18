@@ -12,7 +12,7 @@ export default function Puzzles() {
         <h1>{tab === "tactics" ? "Puzzle practice" : "Endgame drills"}</h1>
         <div
           className="segments"
-          role="tablist"
+          role="group"
           aria-label="Training mode"
           style={{ width: "auto" }}
         >

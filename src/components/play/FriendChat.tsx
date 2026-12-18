@@ -177,10 +177,10 @@ export function FriendChat(props: Props) {
   }, [draftRef, matchId, messages]);
   const newestMessage = messages.at(-1);
   useEffect(() => {
-    if (newestMessage && onLatestMessage) {
+    if (newestMessage && onLatestMessage && !muted && !open) {
       onLatestMessage(newestMessage);
     }
-  }, [newestMessage, onLatestMessage]);
+  }, [newestMessage, onLatestMessage, muted, open]);
   useEffect(() => {
     if (open && last) {
       setSeen(last);
@@ -210,7 +210,9 @@ export function FriendChat(props: Props) {
       // covers a component remount while the request is still in flight.
     } catch (err) {
       setError(
-        err instanceof Error && err.message.startsWith("Wait")
+        err instanceof Error &&
+          (err.message.startsWith("Wait") ||
+            err.message === "This match has ended.")
           ? err.message
           : "Message not sent. Check your connection and retry.",
       );
@@ -260,9 +262,11 @@ export function FriendChat(props: Props) {
                   : "Only you two"}
           </small>
         </div>
-        {!inline && playing && room.whiteBaseMs > 0 && (
-          <ClockPill active={active} timeMs={left} />
-        )}
+        {!inline &&
+          playing &&
+          (room.whiteBaseMs > 0 || room.blackBaseMs > 0) && (
+            <ClockPill active={active} timeMs={left} />
+          )}
         <button
           type="button"
           className="icon"

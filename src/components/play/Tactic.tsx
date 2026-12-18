@@ -57,6 +57,10 @@ export function Tactic({ home = false }: { home?: boolean }) {
   const [message, setMessage] = useState("");
   const [solvedNote, setSolvedNote] = useState(puzzle.solvedNote);
   const [playedLine, setPlayedLine] = useState<string[]>([]);
+  const [lastPlayed, setLastPlayed] = useState<{
+    from: Square;
+    to: Square;
+  } | null>(null);
   const [hint, setHint] = useState(false);
   const [hintUsed, setHintUsed] = useState(false);
   const [hadMiss, setHadMiss] = useState(false);
@@ -99,24 +103,22 @@ export function Tactic({ home = false }: { home?: boolean }) {
     [recordRushScore],
   );
 
-  // Start the clock only when the Rush board is visible.
+  // Start the clock once a meaningful portion of the Rush board is visible (never deadlock on short/landscape viewports).
   useEffect(() => {
     if (mode !== "rush" || !rushActive || rushStarted) return;
     const board = boardFrameRef.current;
     if (!board) return;
+    const begin = () => {
+      if (!rushEnabledRef.current || rushDeadline.current !== null) return;
+      rushDeadline.current = performance.now() + 180_000;
+      setRushStarted(true);
+    };
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (
-          !entry.isIntersecting ||
-          entry.intersectionRatio < 1 ||
-          !rushEnabledRef.current ||
-          rushDeadline.current !== null
-        )
-          return;
-        rushDeadline.current = performance.now() + 180_000;
-        setRushStarted(true);
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.25) return;
+        begin();
       },
-      { threshold: 1 },
+      { threshold: [0.25, 0.5, 1] },
     );
     observer.observe(board);
     return () => observer.disconnect();
@@ -156,6 +158,7 @@ export function Tactic({ home = false }: { home?: boolean }) {
     setFen(next.fen);
     setSolvedNote(next.solvedNote);
     setPlayedLine([]);
+    setLastPlayed(null);
     advance(0);
     setHint(false);
     setHintUsed(false);
@@ -227,9 +230,12 @@ export function Tactic({ home = false }: { home?: boolean }) {
   function move(from: Square, to: Square, promotion?: string) {
     if (puzzleCompletedRef.current || (mode === "rush" && rushOver)) return;
     if (mode === "rush") {
-      const deadline = rushDeadline.current;
-      if (!rushStarted || deadline === null) return;
-      if (performance.now() >= deadline) {
+      if (!rushStarted || rushDeadline.current === null) {
+        if (!rushEnabledRef.current) return;
+        rushDeadline.current = performance.now() + 180_000;
+        setRushStarted(true);
+      }
+      if (performance.now() >= rushDeadline.current) {
         finishRush(rushScoreRef.current);
         return;
       }
@@ -237,7 +243,13 @@ export function Tactic({ home = false }: { home?: boolean }) {
     const expected = puzzle.solution[step];
     if (!expected || step % 2) return;
     const c = new Chess(fen);
-    const m = c.move({ from, to, promotion: promotion ?? "q" });
+    let m;
+    try {
+      m = c.move({ from, to, promotion: promotion ?? "q" });
+    } catch {
+      return;
+    }
+    if (!m) return;
     const checkmate = c.isCheckmate();
     const acceptedMove = acceptsPuzzleMove(
       expected,
@@ -276,6 +288,7 @@ export function Tactic({ home = false }: { home?: boolean }) {
     setHint(false);
     setMessage("");
     setFen(c.fen());
+    setLastPlayed({ from: m.from, to: m.to });
     const nextPlayedLine = [...playedLine, m.san];
     setPlayedLine(nextPlayedLine);
     if (checkmate || step === puzzle.solution.length - 1) {
@@ -325,15 +338,23 @@ export function Tactic({ home = false }: { home?: boolean }) {
           return;
         }
       }
-      const reply = c.move(puzzle.solution[step + 1]);
+      let reply;
+      try {
+        reply = c.move(puzzle.solution[step + 1]);
+      } catch {
+        return;
+      }
+      if (!reply) return;
       setPlayedLine((previous) => [...previous, reply.san]);
+      setLastPlayed({ from: reply.from, to: reply.to });
       setFen(c.fen());
       advance(step + 2);
       soundEngine.play(reply.captured ? "capture" : "move");
     }, 420);
   }
 
-  const last = puzzle.solution[step - 1];
+  const last = lastPlayed ?? puzzle.solution[step - 1];
+  const alreadyRated = !home && s.ratedPuzzleIds.includes(puzzle.id);
   const activeTurnLabel =
     step % 2 === 0
       ? sideToMove === "w"
@@ -355,7 +376,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
             <button
               type="button"
               aria-pressed={mode === "rated"}
-              disabled={mode === "rated"}
               onClick={() => switchMode("rated")}
             >
               Rated ({s.puzzleRating})
@@ -363,7 +383,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
             <button
               type="button"
               aria-pressed={mode === "rush"}
-              disabled={mode === "rush"}
               onClick={() => switchMode("rush")}
             >
               <Lightning weight="fill" />
@@ -372,14 +391,18 @@ export function Tactic({ home = false }: { home?: boolean }) {
           </div>
           <span
             className="puzzle-rating-status"
-            data-status={mode === "rush" || hintUsed ? "practice" : "rated"}
+            data-status={
+              mode === "rush" || hintUsed || alreadyRated ? "practice" : "rated"
+            }
             aria-live="polite"
           >
             {mode === "rush"
               ? "Practice · no rating change"
               : hintUsed
                 ? "Practice · hint used"
-                : "Rated · first attempt"}
+                : alreadyRated
+                  ? "Practice · already rated"
+                  : "Rated · first attempt"}
           </span>
           {mode === "rush" && (
             <div className="rush-hud">

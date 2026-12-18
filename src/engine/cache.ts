@@ -1,5 +1,6 @@
 import type { FullGameReview } from "./reviewEngine";
-const version = "cw-sf19-mt-5";
+export const REVIEW_CACHE_VERSION = "cw-sf19-det-d10-v1";
+const version = REVIEW_CACHE_VERSION;
 interface Entry {
   version: string;
   review: FullGameReview;

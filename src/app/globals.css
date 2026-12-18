@@ -756,6 +756,8 @@ select {
   margin-top: 10px;
 }
 .board-frame {
+  position: relative;
+  z-index: 1;
   display: block;
   min-width: 0;
   isolation: isolate;
@@ -1029,8 +1031,13 @@ progress::-moz-progress-bar {
   font: 600 14px var(--font-mono);
 }
 .setup {
+  display: flex;
+  flex-direction: column;
   position: sticky;
   top: 22px;
+}
+.sheet .setup {
+  position: static;
 }
 .setup h2 {
   margin: 12px 0 5px;
@@ -1178,6 +1185,9 @@ progress::-moz-progress-bar {
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
 }
 .quick-start-card > .primary {
   min-height: 44px;
@@ -1225,6 +1235,7 @@ progress::-moz-progress-bar {
   line-height: 1.45;
 }
 .context-tip .icon {
+  min-width: 32px;
   min-height: 32px;
   height: 32px;
   width: 32px;
@@ -1418,6 +1429,7 @@ progress::-moz-progress-bar {
 }
 .switches span {
   width: 44px;
+  flex-shrink: 0;
   border-radius: 30px;
   padding: 3px;
   background: #54545a;
@@ -1478,7 +1490,9 @@ progress::-moz-progress-bar {
   }
   .mobile-head {
     display: flex;
-    padding: 14px var(--gutter);
+    padding: max(14px, env(safe-area-inset-top))
+      max(var(--gutter), env(safe-area-inset-right)) 14px
+      max(var(--gutter), env(safe-area-inset-left));
   }
   .mobile-head .icon {
     font-size: 20px;
@@ -1739,11 +1753,21 @@ progress::-moz-progress-bar {
   min-width: 0;
 }
 .player-row {
+  position: relative;
+  z-index: 10;
   height: 60px;
   padding: 0 4px;
   font-size: 15px;
   font-weight: 750;
   justify-content: flex-start;
+}
+.player-row[data-elevated="true"] {
+  z-index: 35;
+}
+.player-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 .player-row > span {
   min-width: 0;
@@ -1787,6 +1811,7 @@ progress::-moz-progress-bar {
 .material {
   display: flex;
   align-items: center;
+  min-width: 0;
   overflow: hidden;
 }
 .material svg {
@@ -1863,8 +1888,8 @@ progress::-moz-progress-bar {
   font: 500 14px/1.7 var(--font-sans, sans-serif);
 }
 .friend-moves {
-  display: block;
-  white-space: pre-wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
 }
 .mobile-resume {
   display: none;
@@ -2058,8 +2083,8 @@ progress::-moz-progress-bar {
   align-items: center;
   justify-content: center;
   border-radius: 7px;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 1.5px solid rgba(255, 255, 255, 0.92);
   box-shadow:
     0 2px 6px rgba(0, 0, 0, 0.45),
@@ -2140,6 +2165,15 @@ progress::-moz-progress-bar {
 }
 .acc-est strong {
   color: #23d77b;
+}
+.acc-pill .acc-rating {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 750;
+  color: #23d77b;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
 }
 .key-moments {
   display: flex;
@@ -2396,11 +2430,12 @@ progress::-moz-progress-bar {
 }
 @media (max-width: 900px) {
   .match {
-    --board: min(100vw, 580px);
+    --board: max(240px, min(100vw, 580px, calc(100dvh - 220px)));
     max-width: var(--board);
     min-height: 100dvh;
     justify-content: flex-start;
-    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   .match-head {
     padding: 4px 12px;
@@ -2451,17 +2486,18 @@ progress::-moz-progress-bar {
     bottom: 0;
     margin: 0;
     gap: 6px;
-    padding: 8px 14px calc(10px + env(safe-area-inset-bottom));
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
     background: rgba(18, 18, 20, 0.96);
     backdrop-filter: blur(14px);
     z-index: 30;
     border-top: 1px solid rgba(255, 255, 255, 0.09);
     min-height: 60px;
+    overflow-x: auto;
   }
   .match-controls .icon {
-    min-width: 42px;
-    min-height: 42px;
-    flex: 0 0 42px;
+    min-width: 38px;
+    min-height: 38px;
+    flex: 0 0 38px;
   }
   .desktop-moves {
     display: none;
@@ -2485,7 +2521,7 @@ progress::-moz-progress-bar {
     border-radius: 12px;
   }
   .review.replaying .board-frame {
-    width: min(100%, calc(100dvh - 282px));
+    width: max(200px, min(100%, calc(100dvh - 282px)));
   }
   .review-stats {
     margin-top: 10px;
@@ -2510,7 +2546,7 @@ progress::-moz-progress-bar {
   }
   .acc-pill strong,
   .acc-est strong {
-    font-size: 11px;
+    font-size: 15px;
   }
   .review-replay-start {
     min-height: 40px;
@@ -2518,10 +2554,11 @@ progress::-moz-progress-bar {
 }
 @media (orientation: landscape) and (max-height: 600px) {
   .match {
-    --board: min(calc(100dvh - 136px), 50vw);
+    --board: max(180px, min(calc(100dvh - 136px), 48vw));
     --gap: 12px;
     --panel: 380px;
-    padding: 0 8px;
+    padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right))
+      env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
     max-width: 100%;
   }
   .review .review-board .board-frame {
@@ -2531,21 +2568,31 @@ progress::-moz-progress-bar {
     display: grid;
   }
   .match-head {
-    height: 52px;
+    height: 48px;
     margin: 0;
     padding: 0;
   }
   .match-panel,
+  .match:not(.review) .match-panel,
   .review .match-panel {
     height: calc(100dvh - 54px);
+    min-height: 0;
     overflow: auto;
-    padding: 8px;
-    gap: 6px;
+    padding: 10px;
+    gap: 8px;
+    background: #212123;
+    border: 1px solid rgba(255, 255, 255, 0.065);
+    border-radius: 18px;
   }
   .player-row {
     height: 40px;
     font-size: 12px;
     padding: 0;
+  }
+  .player-row .clock-pill {
+    padding: 3px 8px;
+    font-size: 13px;
+    gap: 5px;
   }
   .player-row small {
     display: none;
@@ -2562,21 +2609,29 @@ progress::-moz-progress-bar {
     min-height: 44px;
   }
   .move-list.friend-moves {
-    display: block;
-  }
-  .match:not(.review) .match-panel {
-    min-height: 0;
+    display: grid;
   }
   .match-controls {
     position: static;
-    flex-wrap: wrap;
+    background: none;
+    backdrop-filter: none;
+    border-top: 0;
+    padding: 0;
+    min-height: 0;
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .match-controls .prev {
+    margin-left: 0;
   }
 }
 :root[data-reduce-motion="true"] *,
 :root[data-reduce-motion="true"] *::before,
 :root[data-reduce-motion="true"] *::after {
-  transition-duration: 0s !important;
-  animation: none !important;
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
   scroll-behavior: auto !important;
 }
 
@@ -2693,8 +2748,11 @@ progress::-moz-progress-bar {
   resize: none;
 }
 .pgn-textarea:focus {
-  outline: none;
   border-color: var(--accent-primary);
+}
+.pgn-textarea:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 2px;
 }
 .premove-overlay {
   pointer-events: none;
@@ -2717,8 +2775,41 @@ progress::-moz-progress-bar {
   display: none;
   margin-top: 16px;
 }
+.mobile-only-join-name {
+  display: none;
+}
+.puzzle-actions {
+  flex-wrap: wrap;
+}
+.puzzle-rating-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(103, 65, 255, 0.16);
+  color: #cfc6ff;
+  border: 1px solid rgba(103, 65, 255, 0.36);
+}
+.puzzle-rating-status[data-status="practice"] {
+  background: rgba(255, 255, 255, 0.06);
+  color: #b4b3c2;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.puzzle-rush-guidance {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
 @media (max-width: 760px) {
   .mobile-only-tabs {
+    display: flex;
+  }
+  .mobile-only-join-name {
     display: flex;
   }
   .time-grid {
@@ -2877,7 +2968,10 @@ progress::-moz-progress-bar {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
   background: var(--bg-canvas);
 }
 .analysis-modal {
@@ -2943,9 +3037,7 @@ progress::-moz-progress-bar {
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 150px;
-  min-height: 150px;
-  max-height: 150px;
+  min-height: 138px;
   padding: 13px 15px;
   border-radius: 16px;
   background: #18181d;
@@ -2954,7 +3046,7 @@ progress::-moz-progress-bar {
   flex-direction: column;
   justify-content: space-between;
   gap: 8px;
-  overflow: hidden;
+  overflow: visible;
 }
 .coach-speech-body {
   display: flex;

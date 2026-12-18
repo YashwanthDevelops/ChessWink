@@ -10,7 +10,7 @@ import {
   badgePosition,
 } from "@/components/play/MoveClassificationFX";
 import type { MoveClassification } from "@/lib/tokens";
-import { EASE_DECISIVE, SPRINGS } from "@/lib/motion";
+import { EASE_DECISIVE, SPRINGS, getTieredTransition } from "@/lib/motion";
 import { soundEngine } from "@/lib/sound";
 import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider";
 import { cn } from "@/lib/cn";
@@ -274,10 +274,14 @@ export function TempoBoard({
     to: Square;
     color: "w" | "b";
   } | null>(null);
-  const [settledBadge, setSettledBadge] = React.useState(moveBadge);
+  const [settledBadge, setSettledBadge] = React.useState<
+    TempoBoardProps["moveBadge"]
+  >(null);
   const badgeKey = moveBadge?.fxKey,
     badgeSquare = moveBadge?.square,
-    badgeClassification = moveBadge?.classification;
+    badgeClassification = moveBadge?.classification,
+    badgeBanner = moveBadge?.banner,
+    badgeSpotlight = moveBadge?.spotlight;
   React.useEffect(() => {
     if (!badgeSquare || !badgeClassification || badgeKey === undefined) {
       setSettledBadge(null);
@@ -291,11 +295,21 @@ export function TempoBoard({
           fxKey: badgeKey,
           square: badgeSquare,
           classification: badgeClassification,
+          banner: badgeBanner,
+          spotlight: badgeSpotlight,
         }),
       delay,
     );
     return () => window.clearTimeout(timer);
-  }, [badgeKey, badgeSquare, badgeClassification, reduced, speed]);
+  }, [
+    badgeKey,
+    badgeSquare,
+    badgeClassification,
+    badgeBanner,
+    badgeSpotlight,
+    reduced,
+    speed,
+  ]);
 
   // User right-click drawn arrows & highlighted squares
   const [userArrows, setUserArrows] = React.useState<BoardArrow[]>([]);
@@ -310,6 +324,8 @@ export function TempoBoard({
     square: Square;
     piece: PieceCode;
   } | null>(null);
+  const activePointerId = React.useRef<number | null>(null);
+  const toggleDeselectOnUp = React.useRef<Square | null>(null);
   const dragX = useMotionValue(0);
   const dragY = useMotionValue(0);
   const dragMovedRef = React.useRef(false);
@@ -333,8 +349,26 @@ export function TempoBoard({
     setUserArrows([]);
     setMarkedSquares({});
     setDragging(null);
+    activePointerId.current = null;
+    toggleDeselectOnUp.current = null;
+    dragMovedRef.current = false;
     setDragMoved(false);
   }, [chess, origin, destination]);
+  React.useEffect(() => {
+    if (!pendingPromotion) return;
+    const opener = document.activeElement;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setPendingPromotion(null);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
+  }, [pendingPromotion]);
   const premoveMode = !interactive && allowPremove && allowedColor !== "both";
   const canInteract = interactive || premoveMode;
   const threatSet = React.useMemo(
@@ -416,9 +450,9 @@ export function TempoBoard({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (pendingPromotion || !canInteract) return;
+    if (pendingPromotion) return;
 
-    // Right-click cancels premove or starts arrow / square mark draw
+    // Right-click cancels premove or starts arrow / square mark draw (works in review too)
     if (e.button === 2) {
       if (premove) {
         onPremove?.(null);
@@ -435,7 +469,8 @@ export function TempoBoard({
             : "rgba(255, 170, 0, 0.86)";
       return;
     }
-    if (e.button !== 0) return;
+    if (!canInteract || e.button !== 0) return;
+    if (activePointerId.current !== null) return;
 
     setUserArrows([]);
     setMarkedSquares({});
@@ -458,13 +493,17 @@ export function TempoBoard({
           dragX.set(e.clientX - rect.left);
           dragY.set(e.clientY - rect.top);
         }
+        activePointerId.current = e.pointerId;
+        toggleDeselectOnUp.current = selectedSquare === sq ? sq : null;
         dragOriginPointer.current = { x: e.clientX, y: e.clientY };
         dragMovedRef.current = false;
         setDragMoved(false);
         dropped.current = null;
         setDragging({ square: sq, piece: code });
-        soundEngine.play("click");
-        setSelectedSquare(sq);
+        if (selectedSquare !== sq) {
+          soundEngine.play("click");
+          setSelectedSquare(sq);
+        }
         e.currentTarget.setPointerCapture(e.pointerId);
       } else {
         setSelectedSquare(null);
@@ -475,6 +514,7 @@ export function TempoBoard({
 
     // If clicking a legal target of already-selected piece, move immediately!
     if (selectedSquare && legalTargets.has(sq)) {
+      dropped.current = null;
       attemptMove(selectedSquare, sq);
       return;
     }
@@ -487,6 +527,8 @@ export function TempoBoard({
         dragX.set(e.clientX - rect.left);
         dragY.set(e.clientY - rect.top);
       }
+      activePointerId.current = e.pointerId;
+      toggleDeselectOnUp.current = selectedSquare === sq ? sq : null;
       dragOriginPointer.current = { x: e.clientX, y: e.clientY };
       dragMovedRef.current = false;
       setDragMoved(false);
@@ -504,7 +546,12 @@ export function TempoBoard({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging || !boardRef.current) return;
+    if (
+      !dragging ||
+      !boardRef.current ||
+      activePointerId.current !== e.pointerId
+    )
+      return;
     const rect = boardRef.current.getBoundingClientRect();
     dragX.set(e.clientX - rect.left);
     dragY.set(e.clientY - rect.top);
@@ -540,11 +587,21 @@ export function TempoBoard({
       return;
     }
 
-    if (!dragging) return;
+    if (!dragging || activePointerId.current !== e.pointerId) return;
+    activePointerId.current = null;
     const targetSq = getSquareFromClient(e.clientX, e.clientY);
     const originSq = dragging.square;
     const wasDrag = dragMovedRef.current;
+    const shouldDeselect = !wasDrag && toggleDeselectOnUp.current === originSq;
+    toggleDeselectOnUp.current = null;
+    dragMovedRef.current = false;
+    setDragMoved(false);
     setDragging(null);
+
+    if (shouldDeselect) {
+      setSelectedSquare(null);
+      return;
+    }
 
     if (targetSq && targetSq !== originSq && wasDrag) {
       if (premoveMode) {
@@ -564,6 +621,9 @@ export function TempoBoard({
     <div
       ref={boardRef}
       onPointerCancel={() => {
+        activePointerId.current = null;
+        toggleDeselectOnUp.current = null;
+        dragMovedRef.current = false;
         setDragging(null);
         setDragMoved(false);
         rightDragStart.current = null;
@@ -609,19 +669,20 @@ export function TempoBoard({
             <div
               key={sq}
               data-square={sq}
-              role="button"
-              aria-disabled={!interactive}
-              tabIndex={interactive && cursor === idx ? 0 : -1}
-              aria-pressed={isSelected}
+              role={interactive ? "button" : undefined}
+              tabIndex={interactive && cursor === idx ? 0 : undefined}
+              aria-pressed={interactive ? isSelected : undefined}
               aria-label={
-                sq +
-                ", " +
-                (occupant
-                  ? (occupant.color === "w" ? "White " : "Black ") +
-                    names[occupant.type]
-                  : "empty") +
-                (legalTargets.has(sq) ? ", legal destination" : "") +
-                (isCheck ? ", check" : "")
+                interactive
+                  ? sq +
+                    ", " +
+                    (occupant
+                      ? (occupant.color === "w" ? "White " : "Black ") +
+                        names[occupant.type]
+                      : "empty") +
+                    (legalTargets.has(sq) ? ", legal destination" : "") +
+                    (isCheck ? ", check" : "")
+                  : undefined
               }
               onFocus={() => setCursor(idx)}
               onKeyDown={(e) => {
@@ -1018,7 +1079,7 @@ export function TempoBoard({
             <motion.span
               initial={{ scale: reduced ? 1 : 0.4, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              transition={SPRINGS.badgePop}
+              transition={getTieredTransition(SPRINGS.badgePop, reduced)}
               className="absolute -top-1.5 -right-1.5 flex size-6 items-center justify-center rounded-[7px] shadow-md ring-2 ring-white"
               style={{
                 ...badgePosition(
@@ -1044,7 +1105,7 @@ export function TempoBoard({
             <motion.span
               initial={{ scale: reduced ? 1 : 0.4, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              transition={SPRINGS.badgePop}
+              transition={getTieredTransition(SPRINGS.badgePop, reduced)}
               className="absolute -top-1.5 -right-1.5 flex size-6 items-center justify-center rounded-[7px] shadow-md ring-2 ring-white"
               style={{
                 ...badgePosition(
@@ -1067,16 +1128,19 @@ export function TempoBoard({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-45 bg-black/50 flex items-center justify-center"
+            className="absolute inset-0 z-45 bg-black/50 flex items-center justify-center p-2"
             onClick={() => setPendingPromotion(null)}
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Choose promotion piece"
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              transition={SPRINGS.panelMorph}
+              transition={getTieredTransition(SPRINGS.panelMorph, reduced)}
               onClick={(e) => e.stopPropagation()}
-              className="flex items-center gap-2 rounded-[20px] p-2.5 shadow-2xl border border-white/15"
+              className="flex max-w-full items-center gap-1.5 sm:gap-2 rounded-[18px] p-2 sm:p-2.5 shadow-2xl border border-white/15"
               style={{ backgroundColor: "var(--arena-sheet)" }}
             >
               {(["q", "r", "b", "n"] as const).map((promo) => (
@@ -1093,13 +1157,13 @@ export function TempoBoard({
                   onKeyDown={(e) => {
                     if (e.key === "Escape") setPendingPromotion(null);
                   }}
-                  className="focus-ring flex size-14 items-center justify-center rounded-[14px] bg-white/10 hover:bg-white/20 cursor-pointer transition-colors"
+                  className="focus-ring flex size-11 sm:size-14 items-center justify-center rounded-[12px] sm:rounded-[14px] bg-white/10 hover:bg-white/20 cursor-pointer transition-colors"
                 >
                   <ChessPiece
                     piece={
                       `${pendingPromotion.color}${promo.toUpperCase()}` as PieceCode
                     }
-                    className="size-12"
+                    className="size-9 sm:size-12"
                   />
                 </button>
               ))}

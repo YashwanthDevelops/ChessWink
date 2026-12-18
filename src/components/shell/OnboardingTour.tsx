@@ -49,10 +49,14 @@ export function OnboardingTour({ onDone }: { onDone: () => void }) {
             {current.body}
           </p>
         </div>
-        <div className="flex justify-center gap-2">
+        <div className="flex justify-center gap-2" aria-live="polite">
+          <span className="sr-only">
+            Step {step + 1} of {STEPS.length}
+          </span>
           {STEPS.map((_, i) => (
             <span
               key={i}
+              aria-hidden="true"
               style={{
                 width: i === step ? 22 : 7,
                 height: 7,

@@ -23,6 +23,7 @@ import {
   type ActiveEmote,
 } from "@/components/play/EmoteReactions";
 import { FriendChat, type ChatDraftRef } from "@/components/play/FriendChat";
+import { DrawOfferBanner } from "@/components/play/DrawOfferBanner";
 import { Sheet } from "@/components/ui/Sheet";
 import { GameFinish, useMateReplay } from "@/components/play/GameFinish";
 import { SummaryReviewPanel } from "@/components/play/SummaryReviewPanel";
@@ -757,8 +758,24 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
       />
     );
   }
+  const drawBannerKind: "incoming" | "outgoing" | null =
+    playing && player && room.drawOfferFrom
+      ? room.drawOfferFrom === role
+        ? "outgoing"
+        : "incoming"
+      : null;
+  const opponentName =
+    (role === "w" ? room.blackName : room.whiteName) || "Friend";
+
   return (
     <div className="match">
+      <DrawOfferBanner
+        kind={drawBannerKind}
+        opponentName={opponentName}
+        busy={pending}
+        onAccept={() => void act("acceptDraw")}
+        onDecline={() => void act("declineDraw")}
+      />
       <header className="match-head">
         <Link className="icon" href="/friends" aria-label="Back to friends">
           <ArrowLeft />
@@ -806,6 +823,9 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
             game={game}
             san={room.lastMove?.san}
             replay={replay}
+            spectating={role === "spectator"}
+            whitePlayer={{ name: room.whiteName || "White" }}
+            blackPlayer={{ name: room.blackName || "Black" }}
             onReview={() => setReviewId(game.id)}
           >
             {finishActions}
@@ -871,21 +891,6 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
               {message ||
                 (premove ? "Premove queued · tap or right-click to cancel" : "")}
             </p>
-            {playing &&
-              room.drawOfferFrom &&
-              player &&
-              (room.drawOfferFrom === role ? (
-                <p>Draw offered</p>
-              ) : (
-                <div className="flex gap-2">
-                  <button className="primary" onClick={() => act("acceptDraw")}>
-                    Accept draw
-                  </button>
-                  <button className="sub" onClick={() => act("declineDraw")}>
-                    Decline
-                  </button>
-                </div>
-              ))}
             {chat ?? (room.status !== "waiting" && moveList)}
             {player && playing && (
               <div className="match-controls">

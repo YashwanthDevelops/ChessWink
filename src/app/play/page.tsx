@@ -602,6 +602,16 @@ function Game({
             game={ended}
             san={last?.san}
             replay={replay}
+            whitePlayer={
+              player === "w"
+                ? { name: s.displayName || "You" }
+                : { name: bot.name, bot }
+            }
+            blackPlayer={
+              player === "b"
+                ? { name: s.displayName || "You" }
+                : { name: bot.name, bot }
+            }
             onReview={() => setReviewing(true)}
           >
             {finishActions}

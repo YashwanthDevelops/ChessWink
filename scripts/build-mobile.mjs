@@ -7,6 +7,7 @@ const stashDir = resolve(root, ".mobile-build-stash");
 const serverOnlyPaths = [
   { src: resolve(root, "src/app/api"), dst: resolve(stashDir, "api") },
   { src: resolve(root, "src/app/play/[code]"), dst: resolve(stashDir, "play-code") },
+  { src: resolve(root, "src/app/admin"), dst: resolve(stashDir, "admin") },
 ];
 
 function restore() {

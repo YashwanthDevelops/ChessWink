@@ -1079,3 +1079,114 @@ export function applyRoomMove(params: Parameters<typeof move>[0]) {
 export function applyRoomAction(params: Parameters<typeof action>[0]) {
   return atomic(() => action(params));
 }
+
+export interface AdminRoomSummary {
+  code: string;
+  matchId: string;
+  status: MultiplayerRoom["status"];
+  whiteName: string | null;
+  blackName: string | null;
+  timeControlLabel: string;
+  whiteMs: number;
+  blackMs: number;
+  ply: number;
+  winner: MultiplayerRoom["winner"];
+  termination: string | null;
+  pgn: string;
+  createdAt: number;
+  updatedAt: number;
+  chatCount: number;
+  reviewCount: number;
+  liveSubscribers: number;
+}
+
+export function getLiveStreamStats() {
+  let activeListeners = 0;
+  for (const set of listeners.values()) activeListeners += set.size;
+  return {
+    activeRooms: listeners.size,
+    activeListeners,
+  };
+}
+
+export function listAllRooms(): AdminRoomSummary[] {
+  const rows = database()
+    .prepare("SELECT body, updated FROM rooms ORDER BY updated DESC LIMIT 200")
+    .all();
+  const now = Date.now();
+  const out: AdminRoomSummary[] = [];
+  for (const row of rows) {
+    try {
+      const room = JSON.parse(String(row.body)) as MultiplayerRoom;
+      if (room.status === "playing") syncClocks(room, now);
+      out.push({
+        code: room.code,
+        matchId: room.matchId,
+        status: room.status,
+        whiteName: room.white?.name ?? null,
+        blackName: room.black?.name ?? null,
+        timeControlLabel: room.timeControlLabel,
+        whiteMs: room.whiteMs,
+        blackMs: room.blackMs,
+        ply: room.ply,
+        winner: room.winner,
+        termination: room.termination,
+        pgn: room.pgn,
+        createdAt: room.createdAt,
+        updatedAt: Number(row.updated ?? room.createdAt),
+        chatCount: room.chatMessages?.length ?? 0,
+        reviewCount: Object.keys(room.reviews ?? {}).length,
+        liveSubscribers: listeners.get(room.code)?.size ?? 0,
+      });
+    } catch {
+      // skip malformed row
+    }
+  }
+  return out;
+}
+
+export function adminForceCloseRoom(rawCode: string): boolean {
+  return atomic(() => {
+    const room = load(rawCode);
+    if (!room) return false;
+    if (room.status !== "finished") {
+      room.status = "finished";
+      room.winner = "draw";
+      room.termination = "Closed by admin";
+      room.turnStartedAt = null;
+      room.drawOfferFrom = null;
+      recordFinishedMatch(room);
+      broadcast(room);
+    }
+    return true;
+  });
+}
+
+export function adminDeleteRoom(rawCode: string): boolean {
+  const code = normalizeCode(rawCode);
+  return atomic(() => {
+    clearTimeout(timers.get(code));
+    timers.delete(code);
+    const res = database().prepare("DELETE FROM rooms WHERE code=?").run(code);
+    return Number(res.changes ?? 0) > 0;
+  });
+}
+
+export function adminPurgeFinishedRooms(): number {
+  return atomic(() => {
+    const rows = database()
+      .prepare(
+        "SELECT code FROM rooms WHERE json_extract(body,'$.status')='finished'",
+      )
+      .all();
+    for (const row of rows) {
+      const code = String(row.code);
+      clearTimeout(timers.get(code));
+      timers.delete(code);
+    }
+    const res = database()
+      .prepare("DELETE FROM rooms WHERE json_extract(body,'$.status')='finished'")
+      .run();
+    return Number(res.changes ?? 0);
+  });
+}

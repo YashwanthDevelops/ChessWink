@@ -152,6 +152,7 @@ function PersistentShellInner({ children }: { children: ReactNode }) {
   const isFullBleed =
     path.startsWith("/play") ||
     path.startsWith("/friends/room") ||
+    path.startsWith("/admin") ||
     (path === "/games" && Boolean(params.get("review")));
 
   if (isFullBleed) return <>{children}</>;

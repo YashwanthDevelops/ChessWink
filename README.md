@@ -17,12 +17,16 @@
   <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
   <a href="#quick-start">Quick Start</a> &nbsp;·&nbsp;
   <a href="#super-admin--247-keep-alive">Super Admin</a> &nbsp;·&nbsp;
-  <a href="#android-app">Android App</a>
+  <a href="#android-app">Android App</a> &nbsp;·&nbsp;
+  <a href="./CONTRIBUTING.md">Contributing</a>
 </p>
 
 <p>
   <a href="https://chesswink.onrender.com">
     <img src="https://img.shields.io/badge/Live%20App-chesswink.onrender.com-17D674?style=for-the-badge&logo=render&logoColor=071b10" alt="Live App" />
+  </a>
+  <a href="./LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-F5F5F7?style=for-the-badge" alt="MIT License" />
   </a>
   <img src="https://img.shields.io/badge/Next.js-15-0B0B0F?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" />
   <img src="https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" />
@@ -295,8 +299,18 @@ ChessWink ships an offline-first **Capacitor Android** project ([`capacitor.conf
 
 ---
 
-## Credits & Licenses
+## Contributing
 
-- **Stockfish 19** (`stockfish.js`) — licensed under **GPL-3.0**.
+Contributions, bug reports, and feature ideas are welcome! Please read [`CONTRIBUTING.md`](./CONTRIBUTING.md) for local setup, verification commands, architecture notes, and PR guidelines.
+
+---
+
+## License & Credits
+
+ChessWink's application source code is licensed under the **[MIT License](./LICENSE)**.
+
+### Third-Party Components
+
+- **Stockfish 19** (`public/stockfish/`, `stockfish.js`) — licensed separately under **GPL-3.0**.
 - **Maia 3 / Chessformer** (`maia3-js` and CSSLab) — human-like neural chess modeling.
-- **`chess.js`** and **Phosphor Icons** — move validation and iconography.
+- **`chess.js`** (BSD-2-Clause) and **Phosphor Icons** (MIT) — move validation and iconography.

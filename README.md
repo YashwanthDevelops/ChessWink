@@ -1,54 +1,122 @@
 <div align="center">
 
 <a href="https://chesswink.onrender.com">
-  <img src="src/app/icon.svg" alt="ChessWink" width="72" height="72" />
+  <img src="src/app/icon.svg" alt="ChessWink" width="76" height="76" />
 </a>
 
-# ChessWink
-
-Play chess against human-like Maia 3 and Stockfish 19 bots or friends, train rated tactics and endgames, and review every move for free with no account required.
+<h1>ChessWink</h1>
 
 <p>
-  <a href="https://chesswink.onrender.com"><strong>Live App</strong></a> ·
-  <a href="#capabilities">Capabilities</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="#deployment">Deployment</a> ·
-  <a href="#android-app">Android App</a> ·
-  <a href="./design.md">Design System</a>
+  <strong>Play chess against human-like Maia 3 &amp; Stockfish 19 bots, challenge friends with zero sign-up, run live knockout brackets, and review every move for free.</strong>
+</p>
+
+<p>
+  <a href="https://chesswink.onrender.com"><strong>Live App</strong></a> &nbsp;·&nbsp;
+  <a href="#preview">Preview</a> &nbsp;·&nbsp;
+  <a href="#capabilities">Capabilities</a> &nbsp;·&nbsp;
+  <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick Start</a> &nbsp;·&nbsp;
+  <a href="#super-admin--247-keep-alive">Super Admin</a> &nbsp;·&nbsp;
+  <a href="#android-app">Android App</a>
 </p>
 
 <p>
   <a href="https://chesswink.onrender.com">
-    <img src="https://img.shields.io/badge/Live%20Demo-chesswink.onrender.com-6741FF?style=for-the-badge&logo=render&logoColor=white" alt="Live Demo" />
+    <img src="https://img.shields.io/badge/Live%20App-chesswink.onrender.com-17D674?style=for-the-badge&logo=render&logoColor=071b10" alt="Live App" />
   </a>
-  <img src="https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" />
+  <img src="https://img.shields.io/badge/Next.js-15-0B0B0F?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js 15" />
   <img src="https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Stockfish-19%20WASM-23D77B?style=for-the-badge" alt="Stockfish 19 WASM" />
-  <img src="https://img.shields.io/badge/Maia%203-ONNX%20Neural%20Net-8E7BFF?style=for-the-badge" alt="Maia 3 ONNX" />
+  <img src="https://img.shields.io/badge/Stockfish-19%20WASM-17D674?style=for-the-badge&logoColor=071b10" alt="Stockfish 19 WASM" />
+  <img src="https://img.shields.io/badge/Maia%203-ONNX%20Neural%20Net-6741FF?style=for-the-badge" alt="Maia 3 ONNX" />
+  <img src="https://img.shields.io/badge/Android-Capacitor%209-119EFF?style=for-the-badge&logo=android&logoColor=white" alt="Android Capacitor" />
 </p>
 
+<br />
+
+<a href="https://chesswink.onrender.com">
+  <img src="docs/screenshots/desktop-play.png" alt="ChessWink live multiplayer match on desktop" width="100%" />
+</a>
+
+<sub><em>Live friend match — optimistic moves, RTT lag compensation, animated reactions, private chat, and shared post-game Stockfish 19 review.</em></sub>
+
+</div>
+
+---
+
+## Preview
+
+### Desktop Experience
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-tournament.png" alt="Football-style Knockout Tournament Bracket" width="100%" />
+      <br />
+      <sub><strong>Knockout Tournament Bracket</strong> — Share one lobby link, auto-allocate players when full, and track live qualification rounds to the Champion.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-home.png" alt="ChessWink Home & Daily Puzzle" width="100%" />
+      <br />
+      <sub><strong>Home &amp; Daily Puzzle</strong> — Instant tactical warm-up, daily streaks, weekly goals, and one-click match launch.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-bots.png" alt="Human-like Maia 3 and Stockfish 19 Bots" width="100%" />
+      <br />
+      <sub><strong>Human-Like Bots (250–2250 ELO)</strong> — Nine distinct opponents powered by client-side Maia 3 ONNX and Stockfish 19 with Focus or Coach mode.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/desktop-play.png" alt="Live Friend Match Board" width="100%" />
+      <br />
+      <sub><strong>Real-Time Friend Matches</strong> — Custom time controls &amp; time odds, premoves, +15s gifts, animated emotes, and pop-in draw offers.</sub>
+    </td>
+  </tr>
+</table>
+
+### Mobile & Android Experience
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile-play.png" alt="ChessWink Mobile Live Match" width="250" />
+      <br />
+      <sub><strong>Live Board</strong><br />One-handed controls, clocks, chat &amp; emotes</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile-home.png" alt="ChessWink Mobile Home" width="250" />
+      <br />
+      <sub><strong>Mobile Home</strong><br />Daily puzzle, streak &amp; floating bottom dock</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/mobile-puzzles.png" alt="ChessWink Mobile Puzzles" width="250" />
+      <br />
+      <sub><strong>Tactics &amp; Puzzle Rush</strong><br />Adaptive ELO rating &amp; Stockfish endgames</sub>
+    </td>
+  </tr>
+</table>
 </div>
 
 ---
 
 ## Capabilities
 
-| Area | Details |
+| Area | Highlights |
 | :--- | :--- |
-| **Focus & Coach Modes** | Switch mid-game without resetting the board. **Focus** keeps the interface minimal; **Coach** enables live Stockfish 19 evaluation, advantage timeline, move-quality badges, hints, undo, and optional hanging-piece threat alerts. |
-| **Human-Like Bots (250–2250 ELO)** | Nine opponents powered by **Maia 3 (Chessformer ONNX)** for natural human play (`250–1950`) and **Stockfish 19** (`2250`), backed by a curated opening book, variable think-time pacing, and reactive avatars. |
-| **Zero-Login Friend Matches** | Create a 6-character invite code or shareable link with no sign-up. Includes optimistic piece animations, premoves, RTT lag compensation, custom time odds, `+15s` time gifts, quick emotes, private room chat, spectator mode, and instant rematches. |
-| **Full-Game Review** | Move-by-move walkthrough, split-area advantage graph, **Opening / Middlegame / Endgame** accuracy, blunder-aware **Game Rating**, multi-move **Show best** playback, **Retry Mistakes** with optional hints and verified alternatives, **PGN Import**, and PGN/FEN export. Accuracy and rating appear once a player has at least 8 non-book decisions. |
-| **Puzzles & Endgame Drills** | 100+ adaptive White and Black tactical puzzles with personal rating, 3-minute / 3-lives **Puzzle Rush**, theme filters, and 6 live **Endgame Drills** defended by Stockfish 19 (Two-Rook Ladder, Q+K, R+K, Opposition, Outside Passer, Lucena Bridge). |
-| **Board & Accessibility** | Four board palettes (**Classic Green**, **Violet**, **Slate**, **Walnut**), four piece sets (**Modern**, **Classic**, **Bold**, **Minimal**), L-shaped knight arrows, right-click square marks and colored arrows, procedural Web Audio sound effects, Zen Mode, reduced-motion support, and full keyboard play. |
+| **Zero-Login Friend Matches** | Share a 6-character code or link. First-time players enter their name in a clean pop-up modal and play immediately with optimistic moves, premoves, RTT lag compensation, custom time odds, `+15s` gifts, **Clash Royale-style animated reactions**, private room chat, pop-in draw offers, Chess.com-style post-game summary modal, spectator mode, and 1-click rematches. |
+| **Knockout Tournaments** | Create 4, 8, or 16-player knockout lobbies from `/admin` with a single shareable link (`/tournament/[code]`). Auto-allocates and starts when full (or starts early with BYEs), renders a **football-style knockout bracket** (`Quarter-Finals → Semi-Finals → Final → Champion`), seats players directly into their assigned matches, auto-advances winners, and supports tiebreak rematches. |
+| **Shared Deterministic Game Review** | Both players in a friend game see **100% identical** accuracy, move classifications, advantage graph, and dual estimated ratings — powered by a deterministic single-threaded Stockfish 19 worker and first-writer-wins room review cache, plus **Show best**, **Retry Mistakes**, and **PGN Import/Export**. |
+| **Focus & Coach Modes** | Switch mid-game without resetting the board. **Focus** keeps the board distraction-free; **Coach** unlocks live Stockfish 19 eval, advantage timeline, move-quality badges, hints, undo, and hanging-piece threat alerts. |
+| **Human-Like Bots (250–2250 ELO)** | Nine opponents powered by **Maia 3 (Chessformer ONNX)** (`250–1950`) and **Stockfish 19** (`2250`) with a curated opening book, realistic think-time pacing, and reactive avatars — running 100% client-side. |
+| **Puzzles & Endgame Drills** | 100+ adaptive White and Black tactics with personal rating, 3-minute / 3-lives **Puzzle Rush**, theme filters, and 6 live **Endgame Drills** defended by Stockfish 19. |
+| **Super Admin Command Center** | Web-only password-protected `/admin` dashboard with live SSE/memory/uptime telemetry, room creation & moderation (clock grants, adjudicate winner/draw, chat inspect/clear, PGN copy), knockout tournament manager, global announcement banner, maintenance mode, SQLite backup/vacuum, live audit log, and 24/7 Keep-Alive ping monitor. |
 
 ---
 
 ## Architecture
 
-All chess AI inference runs directly on the client via WebAssembly and Web Workers, eliminating server GPU costs and external API keys.
+All chess AI inference runs directly on the client via WebAssembly and Web Workers — zero server GPU costs and zero external API keys.
 
 ```mermaid
 flowchart LR
@@ -63,7 +131,7 @@ flowchart LR
   end
 
   subgraph Server["Node 22 Server (Render / Docker)"]
-    API["Next.js Route Handlers (/api/rooms, /api/ready)"]
+    API["Route Handlers (/api/rooms, /api/tournaments, /api/admin, /api/ready)"]
     SSE["Server-Sent Events (/stream)"]
     SQLite["node:sqlite (WAL Mode)"]
     API <--> SQLite
@@ -71,18 +139,18 @@ flowchart LR
   end
 
   UI <-->|"Optimistic Moves + RTT Comp"| API
-  SSE -->|"Live Board, Clocks & Emotes"| UI
+  SSE -->|"Live Board, Clocks, Chat & Emotes"| UI
 ```
 
 ### Engine Allocation
 
 | Workload | Engine | Notes |
 | :--- | :--- | :--- |
-| **Bots `250–1950 ELO`** | **Maia 3 (`5m` ONNX)** + Opening Book | Conditioned on target ELO and recent board history (`priorFens`) for human-like play. |
+| **Bots `250–1950 ELO`** | **Maia 3 (`5m` ONNX)** + Opening Book | Conditioned on target ELO and recent board history (`priorFens`) for natural human play. |
 | **Master Bot (`2250 ELO`)** | **Stockfish 19 Lite WASM** (`UCI_LimitStrength`) | Calibrated `UCI_Elo` with realistic think-time pacing. |
-| **Game Review, Hints & Endgames** | **Stockfish 19 Lite WASM** (`MultiPV 2`, `Threads 2–4`) | Depth 12–15 multi-threaded evaluation cached in IndexedDB. Automatically falls back to single-threaded WASM when cross-origin isolation is unavailable. |
+| **Game Review, Hints & Endgames** | **Stockfish 19 Lite WASM** | Dedicated deterministic review worker (`Hash 16`, fixed depth) cached in IndexedDB + shared room review endpoint so both players always agree. |
 
-## Tech Stack
+### Tech Stack
 
 <p>
   <img src="https://img.shields.io/badge/Next.js_15-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js" />
@@ -118,124 +186,112 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `http://localhost:3000` in your browser.
+Open `http://localhost:3000`.
 
 ### Verification Commands
 
 ```bash
-pnpm typecheck   # TypeScript strict check
-pnpm lint        # ESLint (--max-warnings 0)
-pnpm test        # Automated suite (engines, reviews, puzzles, rooms, clocks, cold-start, mobile)
-pnpm build       # Production Next.js build
+pnpm typecheck     # TypeScript strict check
+pnpm lint          # ESLint (--max-warnings 0)
+pnpm test          # 88 automated tests (engines, reviews, rooms, tournaments, admin, mobile)
+pnpm mobile:build  # Offline Capacitor static export (./out)
+pnpm build         # Production Next.js build
 ```
 
-### PGN Import & Review
+---
 
-Navigate to **Games -> Import PGN**, paste a PGN, and choose your side (White or Black). Standard games and custom-FEN fragments are supported. Games without a final result remain marked as in progress; imported games are stored locally for review without affecting activity totals, streaks, or bot crowns. Verified mistakes and blunders can be retried directly from the preceding position.
+## Super Admin & 24/7 Keep-Alive
+
+### Unlocking `/admin`
+The `/admin` command center is **web-only** (excluded from Capacitor mobile exports) and fails closed until configured:
+
+1. Set `CHESSWINK_ADMIN_SECRET` (at least 8 characters) in **Render → Environment Variables** (or `.env.local` locally).
+2. Visit `https://<your-render-url>/admin` and sign in with your secret (uses `HttpOnly` HMAC-SHA256 cookies and per-IP brute-force rate limiting).
+
+### Keeping Render Free Awake 24/7
+- **Included 5-minute GitHub Actions Ping**: Add `RENDER_APP_URL` (e.g. `https://chesswink.onrender.com`) in **GitHub → Settings → Secrets and variables → Actions → Variables**. [`.github/workflows/keep-alive.yml`](./.github/workflows/keep-alive.yml) pings `/api/ready` every 5 minutes.
+- **Zero-jitter External Monitor**: Point **cron-job.org** or **UptimeRobot** at `https://chesswink.onrender.com/api/ready` every 5–10 minutes. Incoming pings appear live in `/admin` → **24/7 Keep-Alive**.
 
 ---
 
 ## Deployment
 
-### Option 1: Render Free Web Service (Blueprint)
+### Option 1: Render Web Service (Blueprint)
 
-This repository includes [`render.yaml`](./render.yaml) and [`Dockerfile`](./Dockerfile) pre-configured for Render's Free Web Service (Node 22 Alpine, standalone Next.js output, SSE streaming, and COOP/COEP headers):
+This repository includes [`render.yaml`](./render.yaml) and [`Dockerfile`](./Dockerfile) pre-configured for Render (Node 22 Alpine, standalone Next.js output, SSE streaming, and COOP/COEP headers):
 
-1. Open [dashboard.render.com](https://dashboard.render.com), select **New + -> Blueprint**.
+1. Open [dashboard.render.com](https://dashboard.render.com), select **New + → Blueprint**.
 2. Connect the `ChessWink` repository and click **Apply**.
-3. Render builds the container and serves the HTTPS application automatically.
-
-#### Branded Cold-Start Launcher (`public/start` as a Render Static Site)
-
-Render Free Web Services spin down after inactivity. When a sleeping web service is requested directly, Render's edge proxy serves its own platform loading page before the application container starts; web-service code cannot override that response on a first visit.
-
-ChessWink addresses this in two layers:
-
-- **Returning visitors (automatic):** After the first production visit, [`public/sw.js`](./public/sw.js) caches [`public/start/index.html`](./public/start/index.html) and replaces unmarked wake HTML (as well as slow or offline navigations) on app routes, polling [`/api/ready`](./src/app/api/ready/route.ts) and resuming the exact URL once awake.
-- **First-time visitors (static entry site):** Deploy `public/start` as a separate free **Render Static Site** (static sites do not spin down):
-  1. Open [dashboard.render.com](https://dashboard.render.com), select **New + -> Static Site**.
-  2. Connect the `ChessWink` repository on branch `main`.
-  3. Leave **Build Command** empty.
-  4. Set **Publish Directory** to `public/start` and click **Create Static Site**.
-  5. If the web service runs on a hostname other than `https://chesswink.onrender.com`, update `APP_ORIGIN` and the `<noscript>` link in [`public/start/index.html`](./public/start/index.html). Deep links are supported via `?to=/games` (or any relative app path).
+3. Optionally add `CHESSWINK_ADMIN_SECRET` in **Environment** to enable `/admin`.
 
 ### Option 2: Self-Host with Docker
 
 ```bash
 docker build -t chesswink .
-docker run -p 3000:3000 -e CHESSWINK_ROOM_DIR=/tmp/chesswink chesswink
+docker run -p 3000:3000 \
+  -e CHESSWINK_ROOM_DIR=/tmp/chesswink \
+  -e CHESSWINK_ADMIN_SECRET=change-me-strong-pass \
+  chesswink
 ```
 
-> **Note on Friend Rooms:** Multiplayer rooms rely on `node:sqlite` (WAL mode) and Server-Sent Events (`/api/rooms/[code]/stream`). Route all room traffic to a single persistent Node instance with a writable `CHESSWINK_ROOM_DIR`. Inactive rooms expire automatically after 7 days.
+> **Note:** Multiplayer rooms and tournaments use `node:sqlite` (WAL mode) and SSE (`/api/rooms/[code]/stream`). Route traffic to a single persistent Node instance with a writable `CHESSWINK_ROOM_DIR`.
 
 ---
 
 ## Android App
 
-ChessWink includes an offline-first **Capacitor Android** project ([`capacitor.config.ts`](./capacitor.config.ts), `android/`) wrapping the mobile web UI with native haptics, hardware back-button handling, obsidian `#141416` status bar and splash screen theming, and locally bundled Maia 3 and Stockfish 19 engines. Bots, puzzles, endgame drills, and game reviews run completely offline; **Play with Friend** rooms connect to `https://chesswink.onrender.com`.
+ChessWink ships an offline-first **Capacitor Android** project ([`capacitor.config.ts`](./capacitor.config.ts), `android/`) with native haptics, hardware back-button handling, obsidian `#141416` status bar & splash screen theming, and locally bundled Maia 3 + Stockfish 19 engines. Bots, puzzles, endgames, and game reviews run completely offline; **Play a Friend** connects to `https://chesswink.onrender.com`.
 
-### Build an APK via GitHub Actions
-
-No local Android SDK is required:
-
-1. Open **Actions -> Build Android APK** in the GitHub repository.
-2. Click **Run workflow**.
-3. Download the `ChessWink-android-debug` artifact (`app-debug.apk`).
-
-### Build Locally with Android Studio
-
-```bash
-pnpm mobile:sync       # Exports offline static bundle to ./out and syncs into ./android
-npx cap open android   # Opens ./android in Android Studio (Run or Build -> Build APK)
-```
+- **GitHub Actions APK**: Run **Actions → Build Android APK** and download `ChessWink-android-debug` (`app-debug.apk`).
+- **Local Android Studio**:
+  ```bash
+  pnpm mobile:sync
+  npx cap open android
+  ```
 
 ---
 
 ## Controls & Accessibility
 
-- **Move pieces:** Click or tap two squares, drag and drop, or queue premoves while waiting for your opponent.
-- **Arrows & highlights:** Right-click drag to draw arrows (knight vectors automatically draw L-shaped arrows); right-click a square to highlight it. Hold `Shift` (red), `Ctrl`/`Cmd` (blue), or `Alt` (green) for colored arrows.
-- **Keyboard play:** Focus the board, navigate with `Arrow` keys, select/place with `Enter` or `Space`, and cancel with `Escape`.
-- **Motion & Privacy:** Honors OS `prefers-reduced-motion`, in-app `Reduced` speed, and **Zen Mode**. Game history (last 40 games) and preferences remain stored locally on the device.
+- **Move pieces:** Click/tap two squares, drag & drop, or queue premoves.
+- **Arrows & highlights:** Right-click drag to draw arrows (knights draw L-shaped arrows); right-click a square to mark it. Hold `Shift` (red), `Ctrl`/`Cmd` (blue), or `Alt` (green) for colored arrows.
+- **Keyboard play:** Navigate with `Arrow` keys, select/place with `Enter`/`Space`, cancel with `Escape`.
+- **Motion & Privacy:** Honors OS `prefers-reduced-motion`, in-app `Reduced` speed, and **Zen Mode**.
 
 ---
 
 ## Project Structure
 
 ```text
-├── .github/workflows/       # Android APK build workflow
+├── .github/workflows/       # Android APK build & 5-min Render keep-alive workflows
 ├── android/                 # Capacitor Android native project
+├── docs/screenshots/        # Desktop & mobile app screenshots
 ├── public/
 │   ├── maia/                # Self-hosted Maia 3 (5m) ONNX weights
 │   ├── ort/                 # Self-hosted ONNX Runtime Web WASM
 │   ├── start/               # Standalone cold-start launcher (Render Static Site)
 │   ├── stockfish/           # Stockfish 19 Lite (multi-threaded + single-threaded WASM)
-│   └── sw.js                # Narrow cold-start service worker for returning visitors
+│   └── sw.js                # Narrow cold-start service worker
 ├── scripts/
 │   └── build-mobile.mjs     # Offline static export pipeline for Capacitor
 ├── src/
-│   ├── app/                 # App Router pages (/, /bots, /puzzles, /friends, /games, /play)
-│   │   └── api/             # Multiplayer rooms (/api/rooms) and readiness probe (/api/ready)
+│   ├── app/                 # Pages (/, /bots, /puzzles, /friends, /games, /play, /tournament/[code], /admin)
+│   │   └── api/             # Rooms, tournaments, admin, status, and readiness endpoints
 │   ├── components/
+│   │   ├── admin/           # 5-tab Super Admin command center
 │   │   ├── chess/           # TempoBoard, ChessPiece, BotAvatar, StaticMiniBoard
-│   │   ├── play/            # SummaryReviewPanel, FriendRoomView, Tactic, EndgameDrills
-│   │   ├── shell/           # Persistent AppShell, PlayModal, Settings, ChessWinkLoading
+│   │   ├── play/            # FriendRoomView, EmoteReactions, DrawOfferBanner, GameFinish, NamePromptModal, SummaryReviewPanel
+│   │   ├── shell/           # AppShell, AnnouncementBanner, PlayModal, Settings, ChessWinkLoading
+│   │   ├── tournament/      # TournamentBracket (lobby + football knockout bracket)
 │   │   └── ui/              # ClassificationIcon, ClockPill, MoveBadge, Sheet
 │   ├── engine/              # maiaBridge, stockfishBridge, openingBook, reviewEngine, cache
-│   ├── lib/                 # tokens, puzzles, endgames, roomStore, api, cors, native, sound
+│   ├── lib/                 # roomStore, tournamentStore, serverAdmin, adminAuth, emotes, puzzles, endgames, sound
 │   └── store/               # Persisted Zustand state
-├── tests/                   # Node test suite
-├── capacitor.config.ts      # Capacitor mobile configuration
+├── tests/                   # 88 automated Node tests
 ├── design.md                # ChessWink Design System specification
 ├── Dockerfile               # Node 22 Alpine standalone container
-└── render.yaml              # Render Free Blueprint configuration
+└── render.yaml              # Render Blueprint configuration
 ```
-
----
-
-## Design System
-
-Visual tokens, board palettes, typography, move-classification iconography, motion tiers, and responsive specifications are documented in [`design.md`](./design.md).
 
 ---
 

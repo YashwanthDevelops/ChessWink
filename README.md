@@ -90,9 +90,9 @@
       <sub><strong>Mobile Home</strong><br />Daily puzzle, streak &amp; floating bottom dock</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/screenshots/mobile-puzzles.png" alt="ChessWink Mobile Puzzles" width="250" />
+      <img src="docs/screenshots/mobile-analytics.png" alt="ChessWink Mobile Game Review & Analytics" width="250" />
       <br />
-      <sub><strong>Tactics &amp; Puzzle Rush</strong><br />Adaptive ELO rating &amp; Stockfish endgames</sub>
+      <sub><strong>Game Review &amp; Analytics</strong><br />Stockfish 19 graph, accuracy &amp; Est. rating</sub>
     </td>
   </tr>
 </table>

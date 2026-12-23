@@ -1,25 +1,51 @@
 import type { Square } from "chess.js";
 
+export interface PuzzleStep {
+  from: Square;
+  to: Square;
+  promotion?: "q" | "r" | "b" | "n";
+}
+
 export interface TacticalPuzzle {
   id: string;
   title: string;
   theme: string;
+  /** All matching tactical themes (for Chess.com-style multi-tag filtering) */
+  themes?: readonly string[];
   rating: number;
+  /** Position right when it becomes the player's turn to find the tactic */
   fen: string;
+  /** Pre-blunder position before the opponent's setup move */
+  preFen?: string;
+  /** Opponent's last move that sets up the puzzle (animated on load) */
+  setupMove?: PuzzleStep;
+  /** SAN of the opponent's setup move (e.g. "Bxg3") */
+  setupMoveSan?: string;
   /** Solution sequence in UCI (`from`+`to`), alternating Player -> Opponent -> Player */
-  solution: { from: Square; to: Square; promotion?: "q" | "r" | "b" | "n" }[];
+  solution: PuzzleStep[];
   prompt: string;
   hintText: string;
   solvedNote: string;
+  /** Optional motif tag (e.g. "backRankMate", "fork", "sacrifice") */
+  motif?: string;
+  /** True for real-game Stockfish-verified puzzles (hide theme spoiler until solved in "All" mode) */
+  isRealGame?: boolean;
 }
 
 export const PUZZLE_THEMES = [
   "All",
   "Mate in 1",
   "Mate in 2",
+  "Mate in 3+",
   "Fork",
   "Pin",
   "Skewer",
+  "Discovered Attack",
+  "Sacrifice",
+  "Deflection",
+  "Back Rank",
+  "Promotion",
+  "Endgame",
   "Winning Capture",
 ] as const;
 

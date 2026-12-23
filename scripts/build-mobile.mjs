@@ -52,7 +52,13 @@ try {
     },
   });
 
-  for (const required of ["out/index.html", "out/maia", "out/ort", "out/stockfish"]) {
+  for (const required of [
+    "out/index.html",
+    "out/maia",
+    "out/ort",
+    "out/stockfish",
+    "out/puzzles/tactics-bank.json",
+  ]) {
     if (!existsSync(resolve(root, required))) {
       throw new Error(`Mobile export missing required asset: ${required}`);
     }

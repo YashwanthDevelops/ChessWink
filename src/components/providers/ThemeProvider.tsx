@@ -4,6 +4,7 @@ import { MotionConfig, useReducedMotion } from "motion/react";
 import { useDesignStore } from "@/store/useDesignStore";
 import { localDay } from "@/lib/game";
 import { initNativeShell, isNativeApp } from "@/lib/native";
+import { loadPuzzleBank } from "@/lib/puzzleBank";
 import { ChessWinkLoading } from "@/components/shell/ChessWinkLoading";
 export function useEffectiveReducedMotion() {
   const os = useReducedMotion();
@@ -15,9 +16,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const reduced = useEffectiveReducedMotion();
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    void Promise.resolve(useDesignStore.persist.rehydrate()).finally(() =>
-      setReady(true),
-    );
+    const bankWarmup = Promise.race([
+      loadPuzzleBank(),
+      new Promise((resolve) => setTimeout(resolve, 350)),
+    ]);
+    void Promise.all([
+      Promise.resolve(useDesignStore.persist.rehydrate()),
+      bankWarmup,
+    ]).finally(() => setReady(true));
     const check = () => {
       const state = useDesignStore.getState();
       if (localDay() !== state.day) state.refresh();

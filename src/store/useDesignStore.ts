@@ -64,6 +64,7 @@ interface State extends Preferences {
   day: number;
   puzzleRating: number;
   ratedPuzzleIds: string[];
+  seenPuzzleIds: string[];
   puzzleRushBest: number;
   completedEndgames: string[];
   hasSeenTour: boolean;
@@ -73,6 +74,7 @@ interface State extends Preferences {
   setActive: (game: ActiveGame | null) => void;
   refresh: () => void;
   solve: (id: string) => void;
+  markPuzzleSeen: (id: string) => void;
   recordPuzzleResult: (
     puzzleId: string,
     puzzleRating: number,
@@ -108,6 +110,7 @@ export const useDesignStore = create<State>()(
       ...stats({}),
       puzzleRating: 900,
       ratedPuzzleIds: [],
+      seenPuzzleIds: [],
       puzzleRushBest: 0,
       completedEndgames: [],
       hasSeenTour: false,
@@ -121,7 +124,24 @@ export const useDesignStore = create<State>()(
         set({ displayName: name.trim().slice(0, 20) || "Guest" }),
       setActive: (active) => set({ active }),
       refresh: () => set((s) => ({ day: localDay(), ...stats(s.activity) })),
-      solve: (id) => set((s) => activityForDay(s.activity, id)),
+      solve: (id) =>
+        set((s) => ({
+          ...activityForDay(s.activity, id),
+          seenPuzzleIds: [
+            ...(s.seenPuzzleIds ?? []).filter((seenId) => seenId !== id),
+            id,
+          ].slice(-1500),
+        })),
+      markPuzzleSeen: (id) =>
+        set((s) => {
+          const prev = s.seenPuzzleIds ?? [];
+          if (prev[prev.length - 1] === id) return s;
+          return {
+            seenPuzzleIds: [...prev.filter((seenId) => seenId !== id), id].slice(
+              -1500,
+            ),
+          };
+        }),
       recordPuzzleResult: (puzzleId, targetRating, solved, hinted = false) => {
         let delta = 0;
         set((s) => {
@@ -129,7 +149,11 @@ export const useDesignStore = create<State>()(
           // are practice; skipping a puzzle never calls this action.
           if (s.ratedPuzzleIds.includes(puzzleId)) return s;
           const ratedPuzzleIds = [...s.ratedPuzzleIds, puzzleId];
-          if (hinted) return { ratedPuzzleIds };
+          const seenPuzzleIds = [
+            ...(s.seenPuzzleIds ?? []).filter((seenId) => seenId !== puzzleId),
+            puzzleId,
+          ].slice(-1500);
+          if (hinted) return { ratedPuzzleIds, seenPuzzleIds };
           const current = s.puzzleRating || 900;
           const expected =
             1 / (1 + Math.pow(10, (targetRating - current) / 400));
@@ -138,7 +162,7 @@ export const useDesignStore = create<State>()(
           if (solved && delta < 5) delta = 5;
           if (!solved && delta > -5) delta = -5;
           const next = Math.max(400, Math.min(2400, current + delta));
-          return { puzzleRating: next, ratedPuzzleIds };
+          return { puzzleRating: next, ratedPuzzleIds, seenPuzzleIds };
         });
         return delta;
       },
@@ -176,10 +200,18 @@ export const useDesignStore = create<State>()(
     }),
     {
       name: "tempo-app-state-v2",
-      version: 3,
+      version: 4,
       skipHydration: true,
-      migrate: (raw) => {
-        const old = raw as Partial<State>;
+      migrate: (raw, version) => {
+        const old = (raw ?? {}) as Partial<State>;
+        if (version >= 3) {
+          return {
+            ...defaults,
+            ...old,
+            ratedPuzzleIds: old.ratedPuzzleIds ?? [],
+            seenPuzzleIds: old.seenPuzzleIds ?? [],
+          };
+        }
         const games = old.savedGames ?? [];
         const activity: Activity = {};
         for (const g of games) {
@@ -194,6 +226,7 @@ export const useDesignStore = create<State>()(
           showLegalDots: old.showLegalDots ?? true,
           savedGames: games,
           ratedPuzzleIds: old.ratedPuzzleIds ?? [],
+          seenPuzzleIds: old.seenPuzzleIds ?? [],
           botCrowns: old.botCrowns ?? {},
           activity,
           displayName:

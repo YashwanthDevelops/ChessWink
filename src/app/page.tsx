@@ -11,8 +11,7 @@ import {
 import { Tactic, Progress } from "@/components/play/Tactic";
 import { useDesignStore } from "@/store/useDesignStore";
 import { BOT_ROSTER } from "@/lib/tokens";
-import { TACTICAL_PUZZLES } from "@/lib/puzzles";
-import { dailyIndex, playUrl, preset } from "@/lib/game";
+import { playUrl, preset } from "@/lib/game";
 import { TempoBoard } from "@/components/chess/TempoBoard";
 import { BotAvatar } from "@/components/chess/BotAvatar";
 export default function Home() {
@@ -23,9 +22,7 @@ export default function Home() {
     BOT_ROSTER.find((b) => b.id === active?.botId) ??
     BOT_ROSTER.find((b) => !s.botCrowns[b.id]) ??
     BOT_ROSTER[0];
-  const solved = s.activity[s.day]?.puzzles.includes(
-    TACTICAL_PUZZLES[dailyIndex(s.day)].id,
-  );
+  const goalComplete = s.puzzlesSolvedToday >= 5;
   return (
     <div className="wrap home">
       <div className="headline">
@@ -55,8 +52,10 @@ export default function Home() {
           </div>
         )}
         <h1 className={active ? "desktop-title" : ""}>
-          {active ? "Your game" : "Daily puzzle"}
-          {!active && solved && <CheckCircle weight="fill" color="#17D674" />}
+          {active ? "Your game" : "Tactical puzzle"}
+          {!active && goalComplete && (
+            <CheckCircle weight="fill" color="#17D674" />
+          )}
         </h1>
         <span className="streak">
           <Fire weight="fill" />
@@ -101,7 +100,7 @@ export default function Home() {
           </aside>
         </div>
       ) : (
-        <Tactic key={s.day} home />
+        <Tactic home />
       )}
       {last?.lesson && (
         <section className="previous-lesson-card">

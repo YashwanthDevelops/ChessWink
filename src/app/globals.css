@@ -743,7 +743,8 @@ select {
   border-radius: 16px;
 }
 .puzzle-mode-tabs button {
-  min-width: 120px;
+  min-width: 104px;
+  padding: 0 14px;
   color: #c9c7d2;
 }
 .puzzle-mode-tabs button[aria-pressed="true"] {
@@ -1571,6 +1572,8 @@ progress::-moz-progress-bar {
   .puzzle-mode-tabs button {
     flex: 1;
     min-width: 0;
+    padding: 0 8px;
+    font-size: 13px;
   }
   .bot-layout > *,
   .lesson {
@@ -2804,6 +2807,29 @@ progress::-moz-progress-bar {
   font-size: 13px;
   line-height: 1.45;
   color: var(--muted);
+}
+.puzzle-motif-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -6px 0 14px;
+}
+.puzzle-motif-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  background: rgba(103, 65, 255, 0.14);
+  color: #d6ceff;
+  border: 1px solid rgba(103, 65, 255, 0.28);
+}
+.goals-link {
+  width: 100%;
+  margin-top: 4px;
+  justify-content: space-between;
 }
 @media (max-width: 760px) {
   .mobile-only-tabs {

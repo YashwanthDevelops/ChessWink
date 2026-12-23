@@ -238,29 +238,64 @@ function flipSquareFile(sq: Square): Square {
 export const DYNAMIC_PUZZLE_POOL: readonly TacticalPuzzle[] =
   buildDynamicPool();
 
+export function secureRandom(): number {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
+    const buf = new Uint32Array(1);
+    cryptoObj.getRandomValues(buf);
+    return buf[0] / 4294967296;
+  }
+  return Math.random();
+}
+
 /**
  * Picks a fresh, unseen puzzle calibrated to the user's current puzzle rating and theme.
  */
 export function pickAdaptivePuzzle(params: {
   targetRating: number;
   theme: string;
-  excludeIds: Set<string>;
+  excludeIds: ReadonlySet<string>;
+  seenOrder?: readonly string[];
+  currentId?: string;
   rng?: () => number;
 }): TacticalPuzzle {
-  const { targetRating, theme, excludeIds, rng = Math.random } = params;
+  const {
+    targetRating,
+    theme,
+    excludeIds,
+    seenOrder = [],
+    currentId,
+    rng = secureRandom,
+  } = params;
   const byTheme =
     theme === "All"
       ? DYNAMIC_PUZZLE_POOL
-      : DYNAMIC_PUZZLE_POOL.filter((p) => p.theme === theme);
+      : DYNAMIC_PUZZLE_POOL.filter(
+          (p) => p.theme === theme || p.themes?.includes(theme),
+        );
   const source = byTheme.length > 0 ? byTheme : DYNAMIC_PUZZLE_POOL;
 
-  const unseen = source.filter((p) => !excludeIds.has(p.id));
-  const pool = unseen.length > 0 ? unseen : source;
+  let pool = source.filter((p) => p.id !== currentId && !excludeIds.has(p.id));
+  if (pool.length === 0 && seenOrder.length > 0) {
+    const keepRecent = Math.min(
+      Math.max(4, Math.floor(source.length * 0.65)),
+      seenOrder.length,
+    );
+    const recent = new Set(seenOrder.slice(-keepRecent));
+    if (currentId) recent.add(currentId);
+    pool = source.filter((p) => !recent.has(p.id));
+  }
+  if (pool.length === 0) {
+    pool = source.filter((p) => p.id !== currentId);
+  }
+  if (pool.length === 0) {
+    pool = [...source];
+  }
 
   // Prefer puzzles within ±160 rating points of targetRating
   const near = pool.filter((p) => Math.abs(p.rating - targetRating) <= 160);
   if (near.length > 0) {
-    return near[Math.floor(rng() * near.length)];
+    return near[Math.min(near.length - 1, Math.floor(rng() * near.length))];
   }
 
   // Otherwise choose among the 6 closest in rating
@@ -269,5 +304,5 @@ export function pickAdaptivePuzzle(params: {
       Math.abs(a.rating - targetRating) - Math.abs(b.rating - targetRating),
   );
   const top = sorted.slice(0, Math.min(6, sorted.length));
-  return top[Math.floor(rng() * top.length)];
+  return top[Math.min(top.length - 1, Math.floor(rng() * top.length))];
 }

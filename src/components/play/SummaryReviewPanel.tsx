@@ -48,7 +48,9 @@ import { soundEngine } from "@/lib/sound";
 import { Sheet } from "@/components/ui/Sheet";
 import { ClassificationIcon } from "@/components/ui/ClassificationIcon";
 
-const classes = Object.keys(quality) as MoveClassification[];
+const classes: readonly MoveClassification[] = Object.values(quality).map(
+  (meta) => meta.id,
+);
 function label(m: AnalyzedMove) {
   return m.moveNumber + (m.color === "w" ? ". " : "… ") + m.san;
 }
@@ -193,14 +195,14 @@ export function Timeline({
     </div>
   );
 }
-export interface SharedReviewContext {
+interface SharedReviewContext {
   code: string;
   seatToken: string;
   matchId: string;
 }
 
 function resolveSharedContext(
-  game: SavedGameRecord,
+  game: Pick<SavedGameRecord, "id" | "mode" | "roomCode">,
   explicit?: SharedReviewContext,
 ): SharedReviewContext | null {
   if (explicit?.code && explicit.seatToken && explicit.matchId) return explicit;
@@ -242,7 +244,7 @@ export function SummaryReviewPanel({
           id: game.id,
           mode: game.mode,
           roomCode: game.roomCode,
-        } as SavedGameRecord,
+        },
         explicitCode && explicitToken && explicitMatchId
           ? {
               code: explicitCode,
@@ -304,9 +306,7 @@ export function SummaryReviewPanel({
               return;
             }
           }
-        } catch {
-          // Offline or server doesn't have a stored review yet; compute locally.
-        }
+        } catch {}
       }
       if (active) setCached(null);
     }
@@ -363,9 +363,7 @@ export function SummaryReviewPanel({
           void cachedReview(game.id, canonical).catch(() => {});
         }
       })
-      .catch(() => {
-        // Local deterministic review is already identical across devices.
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -608,15 +606,12 @@ function Replay({
         break;
       }
     }
-    // Compute arrow for the next move in the PV (or the just-played move)
     if (limit < m.bestLineSan.length) {
       const probe = new Chess(c.fen());
       try {
         const upcoming = probe.move(m.bestLineSan[limit]);
         if (upcoming) nextArrow = { from: upcoming.from, to: upcoming.to };
-      } catch {
-        // ignore
-      }
+      } catch {}
     } else if (lastPv) {
       nextArrow = { from: lastPv.from, to: lastPv.to };
     }
@@ -676,11 +671,11 @@ function Replay({
         },
       ];
     }
-    if (retry && hintShown && suggestion && m && !solution) {
+    if (retry && hintShown && suggestion && m?.bestMoveFrom && m.bestMoveTo && !solution) {
       return [
         {
-          from: m.bestMoveFrom!,
-          to: m.bestMoveTo!,
+          from: m.bestMoveFrom,
+          to: m.bestMoveTo,
           color: "rgba(255, 255, 255, 0.88)",
           icon: "bolt",
         },
@@ -1230,7 +1225,6 @@ function Replay({
                   </p>
                 </div>
 
-                {/* Inline Show Best, Retry & Next-of-type controls right inside the Coach card (zero layout jump) */}
                 {bestLineStep !== null && m?.bestLineSan?.length ? (
                   <div className="coach-inline-actions">
                     <div className="key-moments">

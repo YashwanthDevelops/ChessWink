@@ -38,8 +38,9 @@ import {
   type Side,
 } from "@/store/useDesignStore";
 import { computeMaterial } from "@/engine/chessEngine";
+import { toPromotion, type PromotionPiece } from "@/lib/game";
 import { soundEngine } from "@/lib/sound";
-import { apiUrl, friendInviteUrl } from "@/lib/api";
+import { apiUrl, friendInviteUrl, isRecord } from "@/lib/api";
 import {
   EMOTE_BURST_COOLDOWN_MS,
   EMOTE_BURST_LIMIT,
@@ -131,9 +132,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
     let savedToken = "";
     try {
       savedToken = localStorage.getItem(key) || "";
-    } catch {
-      // restricted storage
-    }
+    } catch {}
     if (savedToken || !isPlaceholderDisplayName(s.displayName)) {
       setNeedsName(false);
       setIdentity(s.displayName);
@@ -169,9 +168,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
     let token = "";
     try {
       token = localStorage.getItem(key) || "";
-    } catch {
-      // restricted storage
-    }
+    } catch {}
     if (!token) token = makeToken();
     const joinName = identity;
     async function join() {
@@ -199,9 +196,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
         if (data.seatToken) {
           try {
             localStorage.setItem(key, data.seatToken);
-          } catch {
-            // ignore storage quota / private browsing errors
-          }
+          } catch {}
         }
         latest.current = data.room;
         offset.current = data.room.serverNow - Date.now();
@@ -485,7 +480,6 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
           const body = await response.json();
           if (body?.room) {
             if (body.room.matchId !== requestMatchId) {
-              // Rejoin to pick up the new seat when a rematch swaps sides.
               again((n) => n + 1);
               return;
             }
@@ -553,12 +547,14 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
           }),
         });
         if (res.status === 429) {
-          const data = (await res.json().catch(() => null)) as {
-            retryAfterMs?: number;
-          } | null;
+          const data: unknown = await res.json().catch(() => null);
+          const rawRetry =
+            isRecord(data) && typeof data.retryAfterMs === "number"
+              ? data.retryAfterMs
+              : EMOTE_MIN_GAP_MS;
           const retryMs = Math.max(
             EMOTE_MIN_GAP_MS,
-            Math.min(10_000, data?.retryAfterMs ?? EMOTE_MIN_GAP_MS),
+            Math.min(10_000, rawRetry),
           );
           setCooldown({ until: Date.now() + retryMs, total: retryMs });
           setCooldownNow(Date.now());
@@ -574,7 +570,7 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
   );
 
   const playMove = useCallback(
-    (from: Square, to: Square, promotion?: "q" | "r" | "b" | "n") => {
+    (from: Square, to: Square, promotion?: PromotionPiece) => {
       if (room?.status !== "playing") return;
       const probe = new Chess(room.fen);
       let applied = null;
@@ -584,14 +580,13 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
         return;
       }
       if (!applied) return;
-      // Optimistically animate the piece & play sound with zero perceived latency!
       setOptimistic({
         fen: probe.fen(),
         lastMove: {
           from: applied.from,
           to: applied.to,
           san: applied.san,
-          promotion: applied.promotion as "q" | "r" | "b" | "n" | undefined,
+          promotion: toPromotion(applied.promotion),
         },
         basePly: room.ply,
       });
@@ -609,7 +604,6 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
     [room, send],
   );
 
-  // Execute queued premove immediately once it becomes our turn
   useEffect(() => {
     if (
       !premove ||
@@ -631,15 +625,9 @@ export function FriendRoomView({ code: rawCode }: { code: string }) {
         promotion: "q",
       });
       if (legal) {
-        playMove(
-          queued.from,
-          queued.to,
-          legal.promotion as "q" | "r" | "b" | "n" | undefined,
-        );
+        playMove(queued.from, queued.to, toPromotion(legal.promotion));
       }
-    } catch {
-      // Premove became illegal after opponent's move — silently cleared
-    }
+    } catch {}
   }, [premove, room, role, optimistic, chess, playMove]);
   const replay = useMateReplay(game);
   const formattedCode =

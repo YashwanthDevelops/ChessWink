@@ -12,8 +12,9 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const dialog = ref.current!,
-      opener = document.activeElement;
+    const dialog = ref.current;
+    if (!dialog) return;
+    const opener = document.activeElement;
     const overflow = document.body.style.overflow;
     dialog.showModal();
     document.body.style.overflow = "hidden";

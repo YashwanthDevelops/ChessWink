@@ -140,7 +140,6 @@ export function AdminDashboard() {
   const [busyKey, setBusyKey] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
 
-  // Create room inline form
   const [showCreateRoom, setShowCreateRoom] = React.useState(false);
   const [newRoomHost, setNewRoomHost] = React.useState("Admin");
   const [newRoomTc, setNewRoomTc] = React.useState("180:2:3 + 2");
@@ -148,19 +147,16 @@ export function AdminDashboard() {
     "random" | "white" | "black"
   >("random");
 
-  // Broadcast & Maintenance inputs
   const [bannerDraft, setBannerDraft] = React.useState("");
   const [bannerTone, setBannerTone] =
     React.useState<AnnouncementTone>("emerald");
   const [maintDraft, setMaintDraft] = React.useState("");
   const configSynced = React.useRef(false);
 
-  // Event log filter
   const [eventFilter, setEventFilter] = React.useState<
     "all" | "room" | "admin" | "security" | "system"
   >("all");
 
-  // Create tournament form
   const [trnName, setTrnName] = React.useState("Friday Night Blitz");
   const [trnSize, setTrnSize] = React.useState<4 | 8 | 16>(4);
   const [trnTc, setTrnTc] = React.useState("180:2:3 + 2");
@@ -626,7 +622,6 @@ export function AdminDashboard() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 space-y-5 text-[#f6f6f9]">
-      {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 grid place-items-center text-emerald-400">
@@ -699,7 +694,6 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* Top 4 Live Stats */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-2xl bg-[#16161d] border border-white/10 p-4">
           <div className="flex items-center gap-2 text-xs text-[#9c9ba8]">
@@ -757,7 +751,6 @@ export function AdminDashboard() {
         </div>
       </section>
 
-      {/* Navigation Tabs */}
       <nav
         aria-label="Super Admin sections"
         className="flex flex-wrap gap-2 border-b border-white/10 pb-3"
@@ -787,7 +780,6 @@ export function AdminDashboard() {
         ))}
       </nav>
 
-      {/* TAB 1: LIVE ROOMS & MODERATION */}
       {tab === "rooms" && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -877,11 +869,12 @@ export function AdminDashboard() {
                 </span>
                 <select
                   value={newRoomSide}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const v = e.target.value;
                     setNewRoomSide(
-                      e.target.value as "random" | "white" | "black",
-                    )
-                  }
+                      v === "white" || v === "black" ? v : "random",
+                    );
+                  }}
                   className="rounded-lg bg-[#0e0e13] border border-white/15 px-3 py-1.5 text-xs text-white outline-none"
                 >
                   <option value="random">Random</option>
@@ -1047,7 +1040,6 @@ export function AdminDashboard() {
                       </div>
                     </div>
 
-                    {/* Moderation Drawer */}
                     {isExpandedMod && room.status !== "finished" && (
                       <div className="rounded-xl bg-[#0e0e13] border border-sky-400/20 p-3 flex flex-wrap items-center gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300 mr-1">
@@ -1130,7 +1122,6 @@ export function AdminDashboard() {
                       </div>
                     )}
 
-                    {/* Chat Inspector */}
                     {isExpandedChat && expandedChat && (
                       <div className="rounded-xl bg-[#0e0e13] border border-white/10 p-3 space-y-2">
                         <div className="flex items-center justify-between text-xs text-[#9c9ba8]">
@@ -1184,7 +1175,6 @@ export function AdminDashboard() {
                       </div>
                     )}
 
-                    {/* PGN Inspector */}
                     {isExpandedPgn && (
                       <div className="rounded-xl bg-[#0e0e13] border border-white/10 p-3 space-y-2">
                         <div className="flex items-center justify-between text-xs text-[#9c9ba8]">
@@ -1226,7 +1216,6 @@ export function AdminDashboard() {
         </section>
       )}
 
-      {/* TAB 2: TOURNAMENTS (LOBBY + KNOCKOUT BRACKET) */}
       {tab === "tournaments" && (
         <section className="space-y-4">
           <form
@@ -1262,9 +1251,10 @@ export function AdminDashboard() {
                 </span>
                 <select
                   value={trnSize}
-                  onChange={(e) =>
-                    setTrnSize(Number(e.target.value) as 4 | 8 | 16)
-                  }
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    setTrnSize(n === 16 ? 16 : n === 8 ? 8 : 4);
+                  }}
                   className="rounded-xl bg-[#0e0e13] border border-white/15 px-3 py-2 text-xs text-white outline-none"
                 >
                   <option value={4}>4 Players (Semis → Final)</option>
@@ -1499,10 +1489,8 @@ export function AdminDashboard() {
         </section>
       )}
 
-      {/* TAB 2: BROADCAST & MAINTENANCE */}
       {tab === "controls" && (
         <section className="grid md:grid-cols-2 gap-4">
-          {/* Global Announcement Banner */}
           <div className="rounded-2xl bg-[#16161d] border border-white/10 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1590,7 +1578,6 @@ export function AdminDashboard() {
             </div>
           </div>
 
-          {/* Maintenance Mode */}
           <div className="rounded-2xl bg-[#16161d] border border-white/10 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1667,7 +1654,6 @@ export function AdminDashboard() {
         </section>
       )}
 
-      {/* TAB 3: 24/7 KEEP-ALIVE & RENDER HEALTH */}
       {tab === "keepalive" && (
         <section className="grid md:grid-cols-2 gap-4">
           <div className="rounded-2xl bg-[#16161d] border border-white/10 p-5 space-y-4">
@@ -1799,7 +1785,6 @@ export function AdminDashboard() {
         </section>
       )}
 
-      {/* TAB 4: DATABASE & AUDIT LOG */}
       {tab === "database" && (
         <section className="space-y-4">
           <div className="rounded-2xl bg-[#16161d] border border-white/10 p-5 space-y-4">

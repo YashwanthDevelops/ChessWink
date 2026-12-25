@@ -176,7 +176,6 @@ export default function FriendsPage() {
       </div>
 
       <div className="bot-layout">
-        {/* Create Private Match Panel */}
         <section
           className={
             "panel setup" + (tab === "join" ? " friends-hide-mobile" : "")
@@ -314,7 +313,6 @@ export default function FriendsPage() {
           </button>
         </section>
 
-        {/* Join by Code + Info Panel */}
         <div
           className={
             "flex flex-col gap-4" +

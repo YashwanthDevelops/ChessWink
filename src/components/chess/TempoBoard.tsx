@@ -4,12 +4,17 @@ import * as React from "react";
 import { Chess, type Square } from "chess.js";
 import { AnimatePresence, motion, useMotionValue } from "motion/react";
 import { Crown, Skull } from "@phosphor-icons/react";
-import { ChessPiece, type PieceCode } from "@/components/chess/ChessPiece";
+import {
+  ChessPiece,
+  toPieceCode,
+  type PieceCode,
+} from "@/components/chess/ChessPiece";
 import {
   MoveClassificationFX,
   badgePosition,
 } from "@/components/play/MoveClassificationFX";
 import type { MoveClassification } from "@/lib/tokens";
+import { isSquare, type PromotionPiece } from "@/lib/game";
 import { EASE_DECISIVE, SPRINGS, getTieredTransition } from "@/lib/motion";
 import { soundEngine } from "@/lib/sound";
 import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider";
@@ -34,7 +39,7 @@ export interface BoardArrow {
   icon?: "bolt" | "pin";
 }
 
-export interface TempoBoardProps {
+interface TempoBoardProps {
   fen: string;
   orientation?: "w" | "b";
   interactive?: boolean;
@@ -43,7 +48,6 @@ export interface TempoBoardProps {
   lastMove?: { from: Square; to: Square } | null;
   hintSquares?: { from: Square; to: Square } | null;
   arrows?: BoardArrow[];
-  /** Optional on-board per-move classification badge & FX */
   moveBadge?: {
     square: Square;
     classification: MoveClassification;
@@ -51,22 +55,15 @@ export interface TempoBoardProps {
     banner?: string;
     spotlight?: boolean;
   } | null;
-  /** Optional queued premove highlight */
   allowPremove?: boolean;
   premove?: { from: Square; to: Square } | null;
   onPremove?: (move: { from: Square; to: Square } | null) => void;
-  /** Optional hanging/threatened squares highlighted in Coach mode */
   threatSquares?: Square[];
-  /** Optional winner/loser king badges on game end */
   endgameBadges?: {
     winnerKingSquare: Square | null;
     loserKingSquare: Square | null;
   } | null;
-  onMove?: (
-    from: Square,
-    to: Square,
-    promotion?: "q" | "r" | "b" | "n",
-  ) => void;
+  onMove?: (from: Square, to: Square, promotion?: PromotionPiece) => void;
   className?: string;
 }
 
@@ -76,12 +73,15 @@ interface PieceItem {
   square: Square;
 }
 
+const FILE_STR = "abcdefgh";
+const RANK_STR = "87654321";
+
 function squareToVisual(
   sq: Square,
   orientation: "w" | "b",
 ): { col: number; row: number } {
-  const f = FILES.indexOf(sq[0] as (typeof FILES)[number]);
-  const r = RANKS.indexOf(sq[1] as (typeof RANKS)[number]);
+  const f = FILE_STR.indexOf(sq[0]);
+  const r = RANK_STR.indexOf(sq[1]);
   return orientation === "w" ? { col: f, row: r } : { col: 7 - f, row: 7 - r };
 }
 
@@ -93,7 +93,8 @@ function visualToSquare(
   if (col < 0 || col > 7 || row < 0 || row > 7) return null;
   const f = orientation === "w" ? col : 7 - col;
   const r = orientation === "w" ? row : 7 - row;
-  return `${FILES[f]}${RANKS[r]}` as Square;
+  const candidate = `${FILES[f]}${RANKS[r]}`;
+  return isSquare(candidate) ? candidate : null;
 }
 
 let nextPieceUid = 0;
@@ -106,7 +107,7 @@ function extractPieces(chess: Chess): PieceItem[] {
     for (let c = 0; c < 8; c++) {
       const cell = board[r][c];
       if (!cell) continue;
-      const code = `${cell.color}${cell.type.toUpperCase()}` as PieceCode;
+      const code = toPieceCode(cell.color, cell.type);
       seen[code] = (seen[code] ?? 0) + 1;
       out.push({
         id: `${code}-${seen[code]}`,
@@ -118,10 +119,6 @@ function extractPieces(chess: Chess): PieceItem[] {
   return out;
 }
 
-/**
- * Reconcile piece IDs across consecutive FENs so moving pieces glide smoothly
- * from origin square to destination square without remounting.
- */
 function reconcilePieces(
   prev: PieceItem[],
   nextChess: Chess,
@@ -133,15 +130,11 @@ function reconcilePieces(
     for (let c = 0; c < 8; c++) {
       const cell = board[r][c];
       if (cell) {
-        targetMap.set(
-          cell.square,
-          `${cell.color}${cell.type.toUpperCase()}` as PieceCode,
-        );
+        targetMap.set(cell.square, toPieceCode(cell.color, cell.type));
       }
     }
   }
 
-  // If this looks like a single standard move from prev -> next, preserve exact IDs!
   if (lastMove) {
     const movedPrev = prev.find((p) => p.square === lastMove.from);
     const destCode = targetMap.get(lastMove.to);
@@ -149,11 +142,9 @@ function reconcilePieces(
       const nextList: PieceItem[] = [];
       const usedTargets = new Set<Square>();
 
-      // Move main piece
       nextList.push({ id: movedPrev.id, piece: destCode, square: lastMove.to });
       usedTargets.add(lastMove.to);
 
-      // Handle castling rook smoothly
       const castlingRooks: [Square, Square, Square, Square][] = [
         ["e1", "g1", "h1", "f1"],
         ["e1", "c1", "a1", "d1"],
@@ -177,7 +168,6 @@ function reconcilePieces(
         }
       }
 
-      // Keep all stationary pieces with identical IDs
       for (const item of prev) {
         if (item.square === lastMove.from || item.square === rookFrom) continue;
         const codeNow = targetMap.get(item.square);
@@ -191,14 +181,12 @@ function reconcilePieces(
         }
       }
 
-      // If every target square matched, return smooth reconciled list!
       if (usedTargets.size === targetMap.size) {
         return nextList;
       }
     }
   }
 
-  // Otherwise match stationary squares first, then fresh IDs (e.g., jumping to arbitrary move in summary)
   const kept: PieceItem[] = [];
   const usedTargets = new Set<Square>();
   const usedIds = new Set<string>();
@@ -214,7 +202,6 @@ function reconcilePieces(
 
   for (const [sq, code] of targetMap.entries()) {
     if (usedTargets.has(sq)) continue;
-    // Try to reuse a departed same-piece ID for smooth single-step scrubbing
     const reuse = prev.find((p) => p.piece === code && !usedIds.has(p.id));
     if (reuse) {
       usedIds.add(reuse.id);
@@ -311,7 +298,6 @@ export function TempoBoard({
     speed,
   ]);
 
-  // User right-click drawn arrows & highlighted squares
   const [userArrows, setUserArrows] = React.useState<BoardArrow[]>([]);
   const [markedSquares, setMarkedSquares] = React.useState<
     Record<string, string>
@@ -319,7 +305,6 @@ export function TempoBoard({
   const rightDragStart = React.useRef<Square | null>(null);
   const rightDragColor = React.useRef<string>("rgba(255, 170, 0, 0.86)");
 
-  // Pointer drag physics (zero React re-renders during drag via MotionValues!)
   const [dragging, setDragging] = React.useState<{
     square: Square;
     piece: PieceCode;
@@ -414,8 +399,8 @@ export function TempoBoard({
 
   const kingInCheckSquare = React.useMemo<Square | null>(() => {
     if (!chess.inCheck()) return null;
-    const turn = chess.turn();
-    const k = pieces.find((p) => p.piece === (`${turn}K` as PieceCode));
+    const kingCode = toPieceCode(chess.turn(), "k");
+    const k = pieces.find((p) => p.piece === kingCode);
     return k?.square ?? null;
   }, [chess, pieces]);
 
@@ -452,7 +437,6 @@ export function TempoBoard({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pendingPromotion) return;
 
-    // Right-click cancels premove or starts arrow / square mark draw (works in review too)
     if (e.button === 2) {
       if (premove) {
         onPremove?.(null);
@@ -477,7 +461,6 @@ export function TempoBoard({
     const sq = getSquareFromClient(e.clientX, e.clientY);
     if (!sq) return;
 
-    // Premove click-to-queue flow while waiting for opponent
     if (premoveMode) {
       if (selectedSquare && sq !== selectedSquare) {
         onPremove?.({ from: selectedSquare, to: sq });
@@ -487,7 +470,7 @@ export function TempoBoard({
       }
       const cell = chess.get(sq);
       if (cell && canControlColor(cell.color)) {
-        const code = `${cell.color}${cell.type.toUpperCase()}` as PieceCode;
+        const code = toPieceCode(cell.color, cell.type);
         const rect = boardRef.current?.getBoundingClientRect();
         if (rect) {
           dragX.set(e.clientX - rect.left);
@@ -512,7 +495,6 @@ export function TempoBoard({
       return;
     }
 
-    // If clicking a legal target of already-selected piece, move immediately!
     if (selectedSquare && legalTargets.has(sq)) {
       dropped.current = null;
       attemptMove(selectedSquare, sq);
@@ -521,7 +503,7 @@ export function TempoBoard({
 
     const cell = chess.get(sq);
     if (cell && canControlColor(cell.color)) {
-      const code = `${cell.color}${cell.type.toUpperCase()}` as PieceCode;
+      const code = toPieceCode(cell.color, cell.type);
       const rect = boardRef.current?.getBoundingClientRect();
       if (rect) {
         dragX.set(e.clientX - rect.left);
@@ -639,7 +621,6 @@ export function TempoBoard({
         className,
       )}
     >
-      {/* 64 Squares */}
       <div
         role="group"
         aria-label={
@@ -652,7 +633,8 @@ export function TempoBoard({
         {Array.from({ length: 64 }).map((_, idx) => {
           const row = Math.floor(idx / 8);
           const col = idx % 8;
-          const sq = visualToSquare(col, row, orientation)!;
+          const sq = visualToSquare(col, row, orientation);
+          if (!sq) return null;
           const isLight = (row + col) % 2 === 0;
           const isSelected = selectedSquare === sq;
           const isLastMove =
@@ -757,7 +739,6 @@ export function TempoBoard({
 
               {isThreat && !isCheck && <span className="threat-overlay" />}
 
-              {/* Take Take Take Corner Coordinates: Rank top-right, File bottom-left */}
               {coordinates && col === 7 && (
                 <span
                   className="pointer-events-none absolute top-[2px] right-[3px] font-mono text-[10px] font-bold leading-none opacity-100"
@@ -783,7 +764,6 @@ export function TempoBoard({
                 </span>
               )}
 
-              {/* Legal quiet dot (~27% square size) */}
               {targetInfo && !targetInfo.capture && (
                 <motion.span
                   initial={
@@ -796,7 +776,6 @@ export function TempoBoard({
                 />
               )}
 
-              {/* Legal capture ring */}
               {targetInfo && targetInfo.capture && (
                 <motion.span
                   initial={
@@ -813,7 +792,6 @@ export function TempoBoard({
         })}
       </div>
 
-      {/* BOLD PIECES LAYER — ZERO percentage padding! SVG fills 88% of each square! */}
       <div className="pointer-events-none absolute inset-0">
         {pieces.map((item) => {
           const { col, row } = squareToVisual(item.square, orientation);
@@ -867,7 +845,6 @@ export function TempoBoard({
           );
         })}
 
-        {/* Actively Dragged Floating Piece (120fps MotionValue GPU follow) */}
         {dragging && dragMoved && (
           <motion.div
             className="pointer-events-none absolute top-0 left-0 size-[12.5%] flex items-center justify-center z-40"
@@ -883,7 +860,6 @@ export function TempoBoard({
           </motion.div>
         )}
 
-        {/* Crisp SVG Tactical & Refutation Arrows (including L-shaped Knight Arrows!) */}
         {allArrows.length > 0 && (
           <svg
             viewBox="0 0 800 800"
@@ -906,7 +882,6 @@ export function TempoBoard({
               const headW = 22;
 
               if (isKnight) {
-                // Classic Chess.com / Lichess L-shaped elbow: 2 squares along longer axis, then 1 square turn
                 const cornerX = Math.abs(dCol) === 2 ? x2 : x1;
                 const cornerY = Math.abs(dCol) === 2 ? y1 : y2;
                 const sdx = x2 - cornerX;
@@ -1052,7 +1027,6 @@ export function TempoBoard({
           </svg>
         )}
 
-        {/* Per-Move Distinct Classification Microanimation FX */}
         <AnimatePresence>
           {settledBadge && (
             <MoveClassificationFX
@@ -1067,7 +1041,6 @@ export function TempoBoard({
           )}
         </AnimatePresence>
 
-        {/* Endgame badges stay within the board, including the outer ranks. */}
         {endgameBadges?.winnerKingSquare && (
           <div
             className="pointer-events-none absolute z-35 size-[12.5%]"
@@ -1121,7 +1094,6 @@ export function TempoBoard({
         )}
       </div>
 
-      {/* Inline Pawn Promotion Picker anchored neatly to promotion file */}
       <AnimatePresence>
         {pendingPromotion && (
           <motion.div
@@ -1160,9 +1132,7 @@ export function TempoBoard({
                   className="focus-ring flex size-11 sm:size-14 items-center justify-center rounded-[12px] sm:rounded-[14px] bg-white/10 hover:bg-white/20 cursor-pointer transition-colors"
                 >
                   <ChessPiece
-                    piece={
-                      `${pendingPromotion.color}${promo.toUpperCase()}` as PieceCode
-                    }
+                    piece={toPieceCode(pendingPromotion.color, promo)}
                     className="size-9 sm:size-12"
                   />
                 </button>

@@ -1,8 +1,6 @@
 export type BoardThemeId = "taketake" | "sage" | "slate" | "walnut";
-export type UiThemeId = "dark" | "light";
-export type SummaryMode = "hidden" | "live";
 
-export interface BoardThemeMeta {
+interface BoardThemeMeta {
   id: BoardThemeId;
   name: string;
   shortName: string;
@@ -62,7 +60,7 @@ export type MoveClassification =
   | "blunder"
   | "miss";
 
-export interface MoveBadgeMeta {
+interface MoveBadgeMeta {
   id: MoveClassification;
   label: string;
   symbol: string;
@@ -157,7 +155,6 @@ export interface BotProfile {
   avatarBg: string;
   avatarEye: string;
   eyeStyle: "round" | "wide" | "narrow" | "angry" | "visor";
-  /** Engine calibration parameters */
   depth: number;
   blunderRate: number;
   noiseCp: number;

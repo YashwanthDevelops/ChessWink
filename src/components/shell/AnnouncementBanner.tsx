@@ -3,7 +3,7 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { Info, Megaphone, Warning, X } from "@phosphor-icons/react";
-import { apiUrl } from "@/lib/api";
+import { apiUrl, isRecord } from "@/lib/api";
 
 interface LiveAnnouncement {
   text: string;
@@ -12,6 +12,14 @@ interface LiveAnnouncement {
 }
 
 const DISMISS_KEY = "cw-dismissed-announcement-ts";
+
+function parseAnnouncement(value: unknown): LiveAnnouncement | null {
+  if (!isRecord(value) || typeof value.text !== "string") return null;
+  const tone =
+    value.tone === "warning" || value.tone === "info" ? value.tone : "emerald";
+  const updatedAt = typeof value.updatedAt === "number" ? value.updatedAt : 0;
+  return { text: value.text, tone, updatedAt };
+}
 
 export function AnnouncementBanner() {
   const pathname = usePathname() ?? "/";
@@ -23,9 +31,7 @@ export function AnnouncementBanner() {
     try {
       const saved = Number(sessionStorage.getItem(DISMISS_KEY) || "0");
       if (Number.isFinite(saved)) setDismissedAt(saved);
-    } catch {
-      // ignore restricted storage
-    }
+    } catch {}
   }, []);
 
   React.useEffect(() => {
@@ -36,13 +42,11 @@ export function AnnouncementBanner() {
       try {
         const res = await fetch(apiUrl("/api/status"), { cache: "no-store" });
         if (!res.ok || !active) return;
-        const data = (await res.json()) as {
-          announcement?: LiveAnnouncement | null;
-        };
-        if (active) setAnnouncement(data.announcement ?? null);
-      } catch {
-        // offline or transient
-      }
+        const data: unknown = await res.json();
+        if (active && isRecord(data)) {
+          setAnnouncement(parseAnnouncement(data.announcement));
+        }
+      } catch {}
     };
 
     void load();
@@ -92,9 +96,7 @@ export function AnnouncementBanner() {
           setDismissedAt(announcement.updatedAt);
           try {
             sessionStorage.setItem(DISMISS_KEY, String(announcement.updatedAt));
-          } catch {
-            // ignore
-          }
+          } catch {}
         }}
         className="shrink-0 rounded-md p-1 opacity-75 hover:opacity-100 hover:bg-white/10 transition"
       >

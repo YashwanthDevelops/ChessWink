@@ -1,4 +1,5 @@
 import { isAdminRequest } from "@/lib/adminAuth";
+import { readJsonObject } from "@/lib/api";
 import {
   createTournament,
   listTournaments,
@@ -29,10 +30,7 @@ export async function POST(req: Request) {
       { status: 401, headers: NO_STORE },
     );
   }
-  const body = (await req.json().catch(() => null)) as Record<
-    string,
-    unknown
-  > | null;
+  const body = await readJsonObject(req);
   if (!body) {
     return Response.json(
       { error: "Invalid request" },

@@ -1,4 +1,4 @@
-export interface EndgameDrill {
+interface EndgameDrill {
   id: string;
   title: string;
   difficulty: "Beginner" | "Intermediate" | "Advanced";

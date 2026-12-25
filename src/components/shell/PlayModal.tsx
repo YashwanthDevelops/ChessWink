@@ -5,6 +5,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { BotAvatar } from "@/components/chess/BotAvatar";
 import { ChessPiece } from "@/components/chess/ChessPiece";
 import { BOT_ROSTER, TIME_PRESETS } from "@/lib/tokens";
+import { isRecord } from "@/lib/api";
 import { playUrl, type Mode } from "@/lib/game";
 import { useDesignStore } from "@/store/useDesignStore";
 import { ArrowRight, UsersThree } from "@phosphor-icons/react";
@@ -37,28 +38,31 @@ export function PlayModal({ close }: { close: () => void }) {
     bot = BOT_ROSTER.find((b) => !s.botCrowns[b.id]) ?? BOT_ROSTER[0];
   useEffect(() => {
     try {
-      const saved = JSON.parse(
+      const parsed: unknown = JSON.parse(
         window.localStorage.getItem("chesswink-quick-start") ?? "{}",
-      ) as { mode?: Mode; tc?: string };
-      if (saved.mode === "focus" || saved.mode === "coach") setMode(saved.mode);
-      if (TIME_PRESETS.some((preset) => preset.id === saved.tc))
-        setTc(saved.tc!);
-    } catch {
-      // Keep the accessible defaults if local storage is unavailable.
-    }
+      );
+      if (!isRecord(parsed)) return;
+      if (parsed.mode === "focus" || parsed.mode === "coach")
+        setMode(parsed.mode);
+      if (
+        typeof parsed.tc === "string" &&
+        TIME_PRESETS.some((preset) => preset.id === parsed.tc)
+      ) {
+        setTc(parsed.tc);
+      }
+    } catch {}
   }, []);
   function remember(next: { mode?: Mode; tc?: string }) {
     try {
-      const stored = JSON.parse(
+      const parsed: unknown = JSON.parse(
         window.localStorage.getItem("chesswink-quick-start") ?? "{}",
-      ) as { mode?: Mode; tc?: string };
+      );
+      const stored = isRecord(parsed) ? parsed : {};
       window.localStorage.setItem(
         "chesswink-quick-start",
         JSON.stringify({ ...stored, ...next }),
       );
-    } catch {
-      // The selected values still work for this session.
-    }
+    } catch {}
   }
   return (
     <Sheet title="Play" close={close}>

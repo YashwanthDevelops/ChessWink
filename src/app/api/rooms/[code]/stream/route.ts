@@ -61,9 +61,7 @@ export async function GET(
         else activeByRoom.set(code, cur);
         try {
           controller.close();
-        } catch {
-          // stream already closed
-        }
+        } catch {}
       };
 
       if (req.signal.aborted) {

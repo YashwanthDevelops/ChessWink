@@ -63,12 +63,9 @@ function remembered(key: string) {
 function remember(key: string, value: string) {
   try {
     sessionStorage.setItem(key, value);
-  } catch {
-    /* Private browsing may disable storage. */
-  }
+  } catch {}
 }
 
-// Keep chat on its own authenticated transport. A room event only signals that new text is available.
 function useThread({ room, seatToken, connected }: Props) {
   const { code, matchId, chatRevision } = room;
   const [thread, setThread] = useState<Thread>({
@@ -206,8 +203,6 @@ export function FriendChat(props: Props) {
     setError("");
     try {
       await request({ ...draft, text: draft.text.trim() });
-      // The incoming thread clears this draft by its stable clientId. This also
-      // covers a component remount while the request is still in flight.
     } catch (err) {
       setError(
         err instanceof Error &&
@@ -403,8 +398,9 @@ function ChatSheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const dialog = ref.current!,
-      previous = document.activeElement;
+    const dialog = ref.current;
+    if (!dialog) return;
+    const previous = document.activeElement;
     const viewport = window.visualViewport;
     const resize = () => {
       const height = viewport?.height ?? window.innerHeight;

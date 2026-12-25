@@ -1,11 +1,13 @@
 import type { FullGameReview } from "./reviewEngine";
+
 export const REVIEW_CACHE_VERSION = "cw-sf19-det-d10-v1";
-const version = REVIEW_CACHE_VERSION;
+
 interface Entry {
   version: string;
   review: FullGameReview;
   created: number;
 }
+
 export async function cachedReview(id: string, write?: FullGameReview) {
   if (!("indexedDB" in globalThis)) return;
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -22,7 +24,10 @@ export async function cachedReview(id: string, write?: FullGameReview) {
       const tx = db.transaction("reviews", write ? "readwrite" : "readonly");
       const store = tx.objectStore("reviews");
       if (write) {
-        store.put({ version, review: write, created: Date.now() }, id);
+        store.put(
+          { version: REVIEW_CACHE_VERSION, review: write, created: Date.now() },
+          id,
+        );
         const keys = store.index("created").getAllKeys();
         keys.onsuccess = () =>
           keys.result.slice(0, -40).forEach((k) => store.delete(k));
@@ -30,7 +35,9 @@ export async function cachedReview(id: string, write?: FullGameReview) {
       const get = store.get(id);
       tx.oncomplete = () => {
         const entry: Entry | undefined = get.result;
-        resolve(entry?.version === version ? entry.review : undefined);
+        resolve(
+          entry?.version === REVIEW_CACHE_VERSION ? entry.review : undefined,
+        );
       };
       tx.onabort = () => reject(tx.error);
     });

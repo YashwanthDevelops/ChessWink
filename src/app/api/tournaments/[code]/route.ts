@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonObject } from "@/lib/api";
 import { corsHeaders, corsPreflight } from "@/lib/cors";
 import { getTournament, joinTournament } from "@/lib/tournamentStore";
 
@@ -32,10 +33,7 @@ export async function POST(req: Request, { params }: RouteContext) {
     "Cache-Control": "no-store, max-age=0",
   };
   const { code } = await params;
-  const body = (await req.json().catch(() => null)) as {
-    name?: unknown;
-    playerToken?: unknown;
-  } | null;
+  const body = await readJsonObject(req);
 
   const res = joinTournament({
     code,

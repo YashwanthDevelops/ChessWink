@@ -22,10 +22,6 @@ const SIZES = {
   lg: "size-16 rounded-[18px]",
 };
 
-/**
- * Expressive animated geometric bot avatar with scanning eyes while pondering,
- * cheerful bounce when ahead/capturing, and wide-eyed reaction on surprises.
- */
 export function BotAvatar({
   bg,
   eyeColor,
@@ -68,7 +64,6 @@ export function BotAvatar({
       }}
       aria-hidden="true"
     >
-      {/* Subtle top gloss */}
       <span className="pointer-events-none absolute inset-x-0 top-0 h-[42%] bg-gradient-to-b from-white/25 to-transparent" />
 
       {eyeStyle === "visor" ? (

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Chess, type Square } from "chess.js";
 import type { AnalyzedMove } from "@/engine/reviewEngine";
+import { isRecord } from "@/lib/api";
+import { isSquare, type PromotionPiece } from "@/lib/game";
 import type { MoveClassification } from "@/lib/tokens";
 import {
   ALLOWED_EMOTES,
@@ -13,20 +15,20 @@ import {
   EMOTE_MIN_GAP_MS,
 } from "@/lib/emotes";
 
-export interface RoomPlayer {
+interface RoomPlayer {
   token: string;
   name: string;
   connected: boolean;
 }
 
-export interface RoomEmote {
+interface RoomEmote {
   from: "w" | "b";
   text: string;
   at: number;
   seq?: number;
 }
 
-export interface StoredRoomReview {
+interface StoredRoomReview {
   matchId: string;
   version: string;
   pgn: string;
@@ -53,7 +55,6 @@ export interface MultiplayerRoom {
   timeControlLabel: string;
   whiteMs: number;
   blackMs: number;
-  /** Timestamp (ms) when active clock started ticking; null before ply >= 2 or when untimed */
   turnStartedAt: number | null;
   fen: string;
   pgn: string;
@@ -123,7 +124,6 @@ function database() {
   );
   state.chesswinkDb = db;
   db.prepare("DELETE FROM rooms WHERE updated < ?").run(Date.now() - expiry);
-  // Re-arm clocks after a restart, even before both clients reconnect.
   for (const row of db
     .prepare(
       "SELECT body FROM rooms WHERE json_extract(body,'$.status')='playing'",
@@ -164,7 +164,6 @@ function schedule(room: MultiplayerRoom) {
           else schedule(current);
         });
       } catch {
-        // Retry shortly if SQLite was momentarily busy.
         timers.delete(room.code);
       }
     },
@@ -319,7 +318,6 @@ export function subscribeRoom(raw: string, fn: Listener) {
     }
   };
   set.add(send);
-  // Also observe writes from other processes serving this same SQLite file.
   const version = () =>
     database().prepare("SELECT version FROM rooms WHERE code=?").get(code)
       ?.version;
@@ -332,9 +330,7 @@ export function subscribeRoom(raw: string, fn: Listener) {
         const r = getRoom(code);
         if (r) send(toPublicSnapshot(r));
       }
-    } catch {
-      // Ignore transient SQLITE_BUSY during poll; next tick will retry.
-    }
+    } catch {}
   }, 300);
   poll.unref();
   return () => {
@@ -359,7 +355,7 @@ export function getRoom(raw: string) {
     return r;
   });
 }
-function create(params: {
+export function createRoom(params: {
   creatorName: string;
   side: "white" | "black" | "random";
   whiteBaseSec: number;
@@ -368,68 +364,73 @@ function create(params: {
   timeControlLabel: string;
   seatToken?: string;
 }): { room: PublicRoomSnapshot; seatToken: string; color: "w" | "b" } {
-  let code = genCode();
-  while (load(code)) code = genCode();
+  for (const n of [params.whiteBaseSec, params.blackBaseSec, params.incSec])
+    if (!Number.isInteger(n) || n < 0 || n > 86400)
+      throw Error("Invalid clock");
+  return atomic(() => {
+    let code = genCode();
+    while (load(code)) code = genCode();
 
-  const color: "w" | "b" =
-    params.side === "white"
-      ? "w"
-      : params.side === "black"
-        ? "b"
-        : Math.random() < 0.5
-          ? "w"
-          : "b";
+    const color: "w" | "b" =
+      params.side === "white"
+        ? "w"
+        : params.side === "black"
+          ? "b"
+          : Math.random() < 0.5
+            ? "w"
+            : "b";
 
-  const token =
-    params.seatToken && /^[a-f0-9]{16,64}$/i.test(params.seatToken)
-      ? params.seatToken
-      : genToken();
-  const player: RoomPlayer = {
-    token,
-    name: params.creatorName.trim().slice(0, 20) || "Player 1",
-    connected: true,
-  };
+    const token =
+      params.seatToken && /^[a-f0-9]{16,64}$/i.test(params.seatToken)
+        ? params.seatToken
+        : genToken();
+    const player: RoomPlayer = {
+      token,
+      name: params.creatorName.trim().slice(0, 20) || "Player 1",
+      connected: true,
+    };
 
-  const chess = new Chess();
-  const room: MultiplayerRoom = {
-    code,
-    matchId: genToken(),
-    createdAt: Date.now(),
-    status: "waiting",
-    whiteBaseMs: Math.max(0, params.whiteBaseSec * 1000),
-    blackBaseMs: Math.max(0, params.blackBaseSec * 1000),
-    incrementMs: Math.max(0, params.incSec * 1000),
-    timeControlLabel:
-      params.timeControlLabel
-        .trim()
-        .replace(/[\x00-\x1F\x7F]/g, "")
-        .slice(0, 24) || "3 + 2",
-    whiteMs: Math.max(0, params.whiteBaseSec * 1000),
-    blackMs: Math.max(0, params.blackBaseSec * 1000),
-    turnStartedAt: null,
-    fen: chess.fen(),
-    pgn: "",
-    ply: 0,
-    lastMove: null,
-    white: color === "w" ? player : null,
-    black: color === "b" ? player : null,
-    drawOfferFrom: null,
-    winner: null,
-    termination: null,
-    rematchVotes: [],
-    lastEmote: null,
-  };
+    const chess = new Chess();
+    const room: MultiplayerRoom = {
+      code,
+      matchId: genToken(),
+      createdAt: Date.now(),
+      status: "waiting",
+      whiteBaseMs: Math.max(0, params.whiteBaseSec * 1000),
+      blackBaseMs: Math.max(0, params.blackBaseSec * 1000),
+      incrementMs: Math.max(0, params.incSec * 1000),
+      timeControlLabel:
+        params.timeControlLabel
+          .trim()
+          .replace(/[\x00-\x1F\x7F]/g, "")
+          .slice(0, 24) || "3 + 2",
+      whiteMs: Math.max(0, params.whiteBaseSec * 1000),
+      blackMs: Math.max(0, params.blackBaseSec * 1000),
+      turnStartedAt: null,
+      fen: chess.fen(),
+      pgn: "",
+      ply: 0,
+      lastMove: null,
+      white: color === "w" ? player : null,
+      black: color === "b" ? player : null,
+      drawOfferFrom: null,
+      winner: null,
+      termination: null,
+      rematchVotes: [],
+      lastEmote: null,
+    };
 
-  database()
-    .prepare("DELETE FROM rooms WHERE updated<?")
-    .run(Date.now() - expiry);
-  database()
-    .prepare(
-      "DELETE FROM rooms WHERE code NOT IN (SELECT code FROM rooms ORDER BY updated DESC LIMIT 2000)",
-    )
-    .run();
-  broadcast(room);
-  return { room: toPublicSnapshot(room), seatToken: token, color };
+    database()
+      .prepare("DELETE FROM rooms WHERE updated<?")
+      .run(Date.now() - expiry);
+    database()
+      .prepare(
+        "DELETE FROM rooms WHERE code NOT IN (SELECT code FROM rooms ORDER BY updated DESC LIMIT 2000)",
+      )
+      .run();
+    broadcast(room);
+    return { room: toPublicSnapshot(room), seatToken: token, color };
+  });
 }
 
 function tokensMatch(expected?: string | null, provided?: string | null) {
@@ -439,7 +440,7 @@ function tokensMatch(expected?: string | null, provided?: string | null) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function enter(
+export function joinRoom(
   rawCode: string,
   joinerName: string,
   existingToken?: string | null,
@@ -448,59 +449,63 @@ function enter(
   seatToken: string | null;
   role: "w" | "b" | "spectator";
 } | null {
-  const room = load(rawCode);
-  if (!room) return null;
+  return atomic(() => {
+    const room = load(rawCode);
+    if (!room) return null;
 
-  // Seamless reconnect via anonymous seatToken
-  if (existingToken) {
-    if (tokensMatch(room.white?.token, existingToken)) {
-      if (room.white && !room.white.connected) {
-        room.white.connected = true;
-        persist(room);
+    if (existingToken) {
+      if (tokensMatch(room.white?.token, existingToken)) {
+        if (room.white && !room.white.connected) {
+          room.white.connected = true;
+          persist(room);
+        }
+        return {
+          room: toPublicSnapshot(room),
+          seatToken: existingToken,
+          role: "w",
+        };
       }
-      return {
-        room: toPublicSnapshot(room),
-        seatToken: existingToken,
-        role: "w",
-      };
-    }
-    if (tokensMatch(room.black?.token, existingToken)) {
-      if (room.black && !room.black.connected) {
-        room.black.connected = true;
-        persist(room);
+      if (tokensMatch(room.black?.token, existingToken)) {
+        if (room.black && !room.black.connected) {
+          room.black.connected = true;
+          persist(room);
+        }
+        return {
+          room: toPublicSnapshot(room),
+          seatToken: existingToken,
+          role: "b",
+        };
       }
-      return {
-        room: toPublicSnapshot(room),
-        seatToken: existingToken,
-        role: "b",
-      };
     }
-  }
 
-  const safeName = joinerName.trim().slice(0, 20) || "Friend";
-  if (!room.white) {
-    const token =
-      existingToken && /^[a-f0-9]{48}$/.test(existingToken)
-        ? existingToken
-        : genToken();
-    room.white = { token, name: safeName, connected: true };
-    if (room.black) room.status = "playing";
-    broadcast(room);
-    return { room: toPublicSnapshot(room), seatToken: token, role: "w" };
-  }
-  if (!room.black) {
-    const token =
-      existingToken && /^[a-f0-9]{48}$/.test(existingToken)
-        ? existingToken
-        : genToken();
-    room.black = { token, name: safeName, connected: true };
-    if (room.white) room.status = "playing";
-    broadcast(room);
-    return { room: toPublicSnapshot(room), seatToken: token, role: "b" };
-  }
+    const safeName = joinerName.trim().slice(0, 20) || "Friend";
+    if (!room.white) {
+      const token =
+        existingToken && /^[a-f0-9]{48}$/.test(existingToken)
+          ? existingToken
+          : genToken();
+      room.white = { token, name: safeName, connected: true };
+      if (room.black) room.status = "playing";
+      broadcast(room);
+      return { room: toPublicSnapshot(room), seatToken: token, role: "w" };
+    }
+    if (!room.black) {
+      const token =
+        existingToken && /^[a-f0-9]{48}$/.test(existingToken)
+          ? existingToken
+          : genToken();
+      room.black = { token, name: safeName, connected: true };
+      if (room.white) room.status = "playing";
+      broadcast(room);
+      return { room: toPublicSnapshot(room), seatToken: token, role: "b" };
+    }
 
-  // Both seats filled -> clean Spectator view
-  return { room: toPublicSnapshot(room), seatToken: null, role: "spectator" };
+    return {
+      room: toPublicSnapshot(room),
+      seatToken: null,
+      role: "spectator",
+    };
+  });
 }
 
 function resolveSeat(
@@ -597,112 +602,110 @@ export function postRoomChat(params: {
   return result;
 }
 
-function move(params: {
+export function applyRoomMove(params: {
   code: string;
   seatToken: string;
   from: Square;
   to: Square;
-  promotion?: "q" | "r" | "b" | "n";
+  promotion?: PromotionPiece;
   clientRttMs?: number;
 }): { ok: true; room: PublicRoomSnapshot } | { ok: false; error: string } {
-  const room = load(params.code);
-  if (!room) return { ok: false, error: "Room not found" };
-  if (room.status !== "playing")
-    return { ok: false, error: "Game is not active" };
+  return atomic(() => {
+    const room = load(params.code);
+    if (!room) return { ok: false, error: "Room not found" };
+    if (room.status !== "playing")
+      return { ok: false, error: "Game is not active" };
 
-  const seat = resolveSeat(room, params.seatToken);
-  if (!seat) return { ok: false, error: "Spectators cannot move" };
+    const seat = resolveSeat(room, params.seatToken);
+    if (!seat) return { ok: false, error: "Spectators cannot move" };
 
-  const now = Date.now();
-  // Capped RTT lag compensation: credits at most one-way network latency (<= 400ms),
-  // never exceeding actual elapsed time on the player's turn.
-  const safeRtt =
-    typeof params.clientRttMs === "number" &&
-    Number.isFinite(params.clientRttMs)
-      ? Math.max(0, Math.min(1000, Math.round(params.clientRttMs)))
-      : 0;
-  const turnElapsed =
-    room.turnStartedAt !== null ? Math.max(0, now - room.turnStartedAt) : 0;
-  const lagCompMs = Math.min(Math.round(safeRtt / 2), 200, turnElapsed);
-  const effectiveNow =
-    room.turnStartedAt !== null
-      ? Math.max(room.turnStartedAt, now - lagCompMs)
-      : now;
+    const now = Date.now();
+    const safeRtt =
+      typeof params.clientRttMs === "number" &&
+      Number.isFinite(params.clientRttMs)
+        ? Math.max(0, Math.min(1000, Math.round(params.clientRttMs)))
+        : 0;
+    const turnElapsed =
+      room.turnStartedAt !== null ? Math.max(0, now - room.turnStartedAt) : 0;
+    const lagCompMs = Math.min(Math.round(safeRtt / 2), 200, turnElapsed);
+    const effectiveNow =
+      room.turnStartedAt !== null
+        ? Math.max(room.turnStartedAt, now - lagCompMs)
+        : now;
 
-  syncClocks(room, effectiveNow);
-  if (room.status !== "playing") {
+    syncClocks(room, effectiveNow);
+    if (room.status !== "playing") {
+      broadcast(room);
+      return { ok: false, error: "Clock expired" };
+    }
+
+    const chess = new Chess();
+    if (room.pgn) {
+      chess.loadPgn(room.pgn);
+    } else {
+      chess.load(room.fen);
+    }
+    if (chess.turn() !== seat) return { ok: false, error: "Not your turn" };
+
+    const moved = chess.move({
+      from: params.from,
+      to: params.to,
+      promotion: params.promotion ?? "q",
+    });
+    if (!moved) return { ok: false, error: "Illegal move" };
+
+    const isTimed = room.whiteBaseMs > 0 || room.blackBaseMs > 0;
+    if (isTimed && room.ply >= 2 && room.incrementMs > 0) {
+      if (seat === "w") room.whiteMs += room.incrementMs;
+      else room.blackMs += room.incrementMs;
+    }
+
+    room.fen = chess.fen();
+    room.pgn = chess.pgn();
+    room.ply += 1;
+    room.lastMove = { from: moved.from, to: moved.to, san: moved.san };
+    room.drawOfferFrom = null;
+
+    if (chess.isCheckmate()) {
+      room.status = "finished";
+      room.winner = seat;
+      room.termination = "Checkmate";
+      room.turnStartedAt = null;
+      recordFinishedMatch(room);
+    } else if (chess.isStalemate()) {
+      room.status = "finished";
+      room.winner = "draw";
+      room.termination = "Stalemate";
+      room.turnStartedAt = null;
+      recordFinishedMatch(room);
+    } else if (chess.isThreefoldRepetition()) {
+      room.status = "finished";
+      room.winner = "draw";
+      room.termination = "Threefold repetition";
+      room.turnStartedAt = null;
+      recordFinishedMatch(room);
+    } else if (chess.isInsufficientMaterial()) {
+      room.status = "finished";
+      room.winner = "draw";
+      room.termination = "Insufficient material";
+      room.turnStartedAt = null;
+      recordFinishedMatch(room);
+    } else if (chess.isDraw()) {
+      room.status = "finished";
+      room.winner = "draw";
+      room.termination = "Draw";
+      room.turnStartedAt = null;
+      recordFinishedMatch(room);
+    } else if (isTimed && room.ply >= 2) {
+      room.turnStartedAt = now;
+    }
+
     broadcast(room);
-    return { ok: false, error: "Clock expired" };
-  }
-
-  const chess = new Chess();
-  if (room.pgn) {
-    chess.loadPgn(room.pgn);
-  } else {
-    chess.load(room.fen);
-  }
-  if (chess.turn() !== seat) return { ok: false, error: "Not your turn" };
-
-  const moved = chess.move({
-    from: params.from,
-    to: params.to,
-    promotion: params.promotion ?? "q",
+    return { ok: true, room: toPublicSnapshot(room) };
   });
-  if (!moved) return { ok: false, error: "Illegal move" };
-
-  // Apply increment after move (only on timed games once clocks have started)
-  const isTimed = room.whiteBaseMs > 0 || room.blackBaseMs > 0;
-  if (isTimed && room.ply >= 2 && room.incrementMs > 0) {
-    if (seat === "w") room.whiteMs += room.incrementMs;
-    else room.blackMs += room.incrementMs;
-  }
-
-  room.fen = chess.fen();
-  room.pgn = chess.pgn();
-  room.ply += 1;
-  room.lastMove = { from: moved.from, to: moved.to, san: moved.san };
-  room.drawOfferFrom = null;
-
-  if (chess.isCheckmate()) {
-    room.status = "finished";
-    room.winner = seat;
-    room.termination = "Checkmate";
-    room.turnStartedAt = null;
-    recordFinishedMatch(room);
-  } else if (chess.isStalemate()) {
-    room.status = "finished";
-    room.winner = "draw";
-    room.termination = "Stalemate";
-    room.turnStartedAt = null;
-    recordFinishedMatch(room);
-  } else if (chess.isThreefoldRepetition()) {
-    room.status = "finished";
-    room.winner = "draw";
-    room.termination = "Threefold repetition";
-    room.turnStartedAt = null;
-    recordFinishedMatch(room);
-  } else if (chess.isInsufficientMaterial()) {
-    room.status = "finished";
-    room.winner = "draw";
-    room.termination = "Insufficient material";
-    room.turnStartedAt = null;
-    recordFinishedMatch(room);
-  } else if (chess.isDraw()) {
-    room.status = "finished";
-    room.winner = "draw";
-    room.termination = "Draw";
-    room.turnStartedAt = null;
-    recordFinishedMatch(room);
-  } else if (isTimed && room.ply >= 2) {
-    // Chess.com first-move grace: clocks begin ticking once both sides have played move 1
-    room.turnStartedAt = now;
-  }
-
-  broadcast(room);
-  return { ok: true, room: toPublicSnapshot(room) };
 }
 
-function action(params: {
+export function applyRoomAction(params: {
   code: string;
   seatToken: string;
   action:
@@ -717,147 +720,158 @@ function action(params: {
 }):
   | { ok: true; room: PublicRoomSnapshot }
   | { ok: false; error: string; status?: number; retryAfterMs?: number } {
-  const room = load(params.code);
-  if (!room) return { ok: false, error: "Room not found", status: 404 };
-  const seat = resolveSeat(room, params.seatToken);
-  if (!seat) return { ok: false, error: "Not seated in room", status: 403 };
+  return atomic(() => {
+    const room = load(params.code);
+    if (!room) return { ok: false, error: "Room not found", status: 404 };
+    const seat = resolveSeat(room, params.seatToken);
+    if (!seat) return { ok: false, error: "Not seated in room", status: 403 };
 
-  const now = Date.now();
-  const wasPlaying = room.status === "playing";
-  syncClocks(room, now);
-  const rejectAction = (error: string, status: number, retryAfterMs?: number) => {
-    if (wasPlaying && String(room.status) === "finished") broadcast(room);
-    return {
-      ok: false as const,
-      error,
-      status,
-      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
-    };
-  };
-
-  switch (params.action) {
-    case "resign":
-      if (room.status === "playing") {
-        room.status = "finished";
-        room.winner = seat === "w" ? "b" : "w";
-        room.termination = `${seat === "w" ? "White" : "Black"} resigned`;
-        room.turnStartedAt = null;
-        recordFinishedMatch(room);
-      }
-      break;
-    case "offerDraw":
-      if (room.status === "playing") room.drawOfferFrom = seat;
-      break;
-    case "declineDraw":
-      room.drawOfferFrom = null;
-      break;
-    case "acceptDraw":
-      if (
-        room.status === "playing" &&
-        room.drawOfferFrom &&
-        room.drawOfferFrom !== seat
-      ) {
-        room.status = "finished";
-        room.winner = "draw";
-        room.termination = "Draw by agreement";
-        room.turnStartedAt = null;
-        room.drawOfferFrom = null;
-        recordFinishedMatch(room);
-      }
-      break;
-    case "addTime": {
-      // Friendly Chess.com/Lichess +15s gift to opponent's clock (capped at 5 per player/match).
-      const used = room.addTimeCounts?.[seat] ?? 0;
-      if (
-        room.status === "playing" &&
-        (room.whiteBaseMs > 0 || room.blackBaseMs > 0) &&
-        used < 5
-      ) {
-        if (seat === "w") room.blackMs += 15_000;
-        else room.whiteMs += 15_000;
-        room.addTimeCounts = { ...(room.addTimeCounts ?? {}), [seat]: used + 1 };
-      }
-      break;
-    }
-    case "rematch":
-      if (room.status === "finished") {
-        recordFinishedMatch(room);
-        if (!room.rematchVotes.includes(seat)) {
-          room.rematchVotes.push(seat);
-        }
-        if (room.rematchVotes.length >= 2) {
-          // Swap colors cleanly and start fresh game in same room
-          const prevWhite = room.white;
-          room.white = room.black;
-          room.black = prevWhite;
-          const fresh = new Chess();
-          room.matchId = genToken();
-          room.fen = fresh.fen();
-          room.pgn = "";
-          room.ply = 0;
-          room.lastMove = null;
-          room.whiteMs = room.whiteBaseMs;
-          room.blackMs = room.blackBaseMs;
-          room.turnStartedAt = null;
-          room.status = "playing";
-          room.winner = null;
-          room.termination = null;
-          room.drawOfferFrom = null;
-          room.rematchVotes = [];
-          room.lastEmote = null;
-          room.emoteLog = undefined;
-          room.emoteCooldownUntil = undefined;
-          room.addTimeCounts = undefined;
-          room.chatMessages = [];
-          room.chatClientIds = [];
-          room.chatRevision = (room.chatRevision ?? 0) + 1;
-        }
-      }
-      break;
-    case "emote": {
-      if (!params.emote || !ALLOWED_EMOTES.has(params.emote)) {
-        return rejectAction("Invalid emote", 400);
-      }
-      const cooldownUntil = room.emoteCooldownUntil?.[seat] ?? 0;
-      if (cooldownUntil > now) {
-        return rejectAction("Reaction cooldown active", 429, cooldownUntil - now);
-      }
-      const recent = (room.emoteLog?.[seat] ?? []).filter(
-        (ts) => ts > now - EMOTE_BURST_WINDOW_MS,
-      );
-      const lastAt = recent.at(-1) ?? 0;
-      if (lastAt && now - lastAt < EMOTE_MIN_GAP_MS) {
-        return rejectAction(
-          "Reaction cooldown active",
-          429,
-          EMOTE_MIN_GAP_MS - (now - lastAt),
-        );
-      }
-      const nextLog = [...recent, now];
-      room.emoteLog = { ...(room.emoteLog ?? {}), [seat]: nextLog };
-      if (nextLog.length >= EMOTE_BURST_LIMIT) {
-        room.emoteCooldownUntil = {
-          ...(room.emoteCooldownUntil ?? {}),
-          [seat]: now + EMOTE_BURST_COOLDOWN_MS,
-        };
-        room.emoteLog[seat] = [];
-      }
-      room.emoteSeq = (room.emoteSeq ?? 0) + 1;
-      room.lastEmote = {
-        from: seat,
-        text: params.emote,
-        at: now,
-        seq: room.emoteSeq,
+    const now = Date.now();
+    const wasPlaying = room.status === "playing";
+    syncClocks(room, now);
+    const rejectAction = (
+      error: string,
+      status: number,
+      retryAfterMs?: number,
+    ) => {
+      if (wasPlaying && String(room.status) === "finished") broadcast(room);
+      return {
+        ok: false as const,
+        error,
+        status,
+        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
       };
-      break;
-    }
-  }
+    };
 
-  broadcast(room);
-  return { ok: true, room: toPublicSnapshot(room) };
+    switch (params.action) {
+      case "resign":
+        if (room.status === "playing") {
+          room.status = "finished";
+          room.winner = seat === "w" ? "b" : "w";
+          room.termination = `${seat === "w" ? "White" : "Black"} resigned`;
+          room.turnStartedAt = null;
+          recordFinishedMatch(room);
+        }
+        break;
+      case "offerDraw":
+        if (room.status === "playing") room.drawOfferFrom = seat;
+        break;
+      case "declineDraw":
+        room.drawOfferFrom = null;
+        break;
+      case "acceptDraw":
+        if (
+          room.status === "playing" &&
+          room.drawOfferFrom &&
+          room.drawOfferFrom !== seat
+        ) {
+          room.status = "finished";
+          room.winner = "draw";
+          room.termination = "Draw by agreement";
+          room.turnStartedAt = null;
+          room.drawOfferFrom = null;
+          recordFinishedMatch(room);
+        }
+        break;
+      case "addTime": {
+        const used = room.addTimeCounts?.[seat] ?? 0;
+        if (
+          room.status === "playing" &&
+          (room.whiteBaseMs > 0 || room.blackBaseMs > 0) &&
+          used < 5
+        ) {
+          if (seat === "w") room.blackMs += 15_000;
+          else room.whiteMs += 15_000;
+          room.addTimeCounts = {
+            ...(room.addTimeCounts ?? {}),
+            [seat]: used + 1,
+          };
+        }
+        break;
+      }
+      case "rematch":
+        if (room.status === "finished") {
+          recordFinishedMatch(room);
+          if (!room.rematchVotes.includes(seat)) {
+            room.rematchVotes.push(seat);
+          }
+          if (room.rematchVotes.length >= 2) {
+            const prevWhite = room.white;
+            room.white = room.black;
+            room.black = prevWhite;
+            const fresh = new Chess();
+            room.matchId = genToken();
+            room.fen = fresh.fen();
+            room.pgn = "";
+            room.ply = 0;
+            room.lastMove = null;
+            room.whiteMs = room.whiteBaseMs;
+            room.blackMs = room.blackBaseMs;
+            room.turnStartedAt = null;
+            room.status = "playing";
+            room.winner = null;
+            room.termination = null;
+            room.drawOfferFrom = null;
+            room.rematchVotes = [];
+            room.lastEmote = null;
+            room.emoteLog = undefined;
+            room.emoteCooldownUntil = undefined;
+            room.addTimeCounts = undefined;
+            room.chatMessages = [];
+            room.chatClientIds = [];
+            room.chatRevision = (room.chatRevision ?? 0) + 1;
+          }
+        }
+        break;
+      case "emote": {
+        if (!params.emote || !ALLOWED_EMOTES.has(params.emote)) {
+          return rejectAction("Invalid emote", 400);
+        }
+        const cooldownUntil = room.emoteCooldownUntil?.[seat] ?? 0;
+        if (cooldownUntil > now) {
+          return rejectAction(
+            "Reaction cooldown active",
+            429,
+            cooldownUntil - now,
+          );
+        }
+        const recent = (room.emoteLog?.[seat] ?? []).filter(
+          (ts) => ts > now - EMOTE_BURST_WINDOW_MS,
+        );
+        const lastAt = recent.at(-1) ?? 0;
+        if (lastAt && now - lastAt < EMOTE_MIN_GAP_MS) {
+          return rejectAction(
+            "Reaction cooldown active",
+            429,
+            EMOTE_MIN_GAP_MS - (now - lastAt),
+          );
+        }
+        const nextLog = [...recent, now];
+        room.emoteLog = { ...(room.emoteLog ?? {}), [seat]: nextLog };
+        if (nextLog.length >= EMOTE_BURST_LIMIT) {
+          room.emoteCooldownUntil = {
+            ...(room.emoteCooldownUntil ?? {}),
+            [seat]: now + EMOTE_BURST_COOLDOWN_MS,
+          };
+          room.emoteLog[seat] = [];
+        }
+        room.emoteSeq = (room.emoteSeq ?? 0) + 1;
+        room.lastEmote = {
+          from: seat,
+          text: params.emote,
+          at: now,
+          seq: room.emoteSeq,
+        };
+        break;
+      }
+    }
+
+    broadcast(room);
+    return { ok: true, room: toPublicSnapshot(room) };
+  });
 }
 
-const VALID_CLASSIFICATIONS = new Set<MoveClassification>([
+const VALID_CLASSIFICATIONS: ReadonlySet<string> = new Set<MoveClassification>([
   "brilliant",
   "great",
   "best",
@@ -868,10 +882,9 @@ const VALID_CLASSIFICATIONS = new Set<MoveClassification>([
   "blunder",
   "miss",
 ]);
-const SQUARE_RE = /^[a-h][1-8]$/;
 
-function isValidSquare(v: unknown): v is Square {
-  return typeof v === "string" && SQUARE_RE.test(v);
+function isMoveClassification(v: unknown): v is MoveClassification {
+  return typeof v === "string" && VALID_CLASSIFICATIONS.has(v);
 }
 
 type ReviewResult =
@@ -894,9 +907,8 @@ function sanitizeAnalyzedMoves(
 
   const out: AnalyzedMove[] = [];
   for (let i = 0; i < history.length; i++) {
-    const item = rawMoves[i];
-    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
-    const m = item as Record<string, unknown>;
+    const m = rawMoves[i];
+    if (!isRecord(m)) return null;
     const expected = history[i];
     if (
       m.ply !== i + 1 ||
@@ -914,8 +926,7 @@ function sanitizeAnalyzedMoves(
       !Number.isFinite(m.evalAfterPawns) ||
       typeof m.winProbLoss !== "number" ||
       !Number.isFinite(m.winProbLoss) ||
-      typeof m.classification !== "string" ||
-      !VALID_CLASSIFICATIONS.has(m.classification as MoveClassification) ||
+      !isMoveClassification(m.classification) ||
       typeof m.coachNote !== "string" ||
       m.coachNote.length > 400
     ) {
@@ -925,8 +936,8 @@ function sanitizeAnalyzedMoves(
     const bestMoveTo = m.bestMoveTo === null ? null : m.bestMoveTo;
     const bestMoveSan = m.bestMoveSan === null ? null : m.bestMoveSan;
     if (
-      (bestMoveFrom !== null && !isValidSquare(bestMoveFrom)) ||
-      (bestMoveTo !== null && !isValidSquare(bestMoveTo)) ||
+      (bestMoveFrom !== null && !isSquare(bestMoveFrom)) ||
+      (bestMoveTo !== null && !isSquare(bestMoveTo)) ||
       (bestMoveSan !== null &&
         (typeof bestMoveSan !== "string" || bestMoveSan.length > 20))
     ) {
@@ -937,11 +948,13 @@ function sanitizeAnalyzedMoves(
       if (
         !Array.isArray(m.bestLineSan) ||
         m.bestLineSan.length > 8 ||
-        !m.bestLineSan.every((s) => typeof s === "string" && s.length <= 20)
+        !m.bestLineSan.every(
+          (s): s is string => typeof s === "string" && s.length <= 20,
+        )
       ) {
         return null;
       }
-      bestLineSan = m.bestLineSan as string[];
+      bestLineSan = m.bestLineSan;
     }
     let alternativeSan: string | undefined;
     if (m.alternativeSan !== undefined) {
@@ -965,7 +978,7 @@ function sanitizeAnalyzedMoves(
       evalBeforePawns: m.evalBeforePawns,
       evalAfterPawns: m.evalAfterPawns,
       winProbLoss: m.winProbLoss,
-      classification: m.classification as MoveClassification,
+      classification: m.classification,
       bestMoveFrom,
       bestMoveTo,
       bestMoveSan,
@@ -1068,22 +1081,6 @@ export function saveRoomReview(params: {
   });
 }
 
-export function createRoom(params: Parameters<typeof create>[0]) {
-  for (const n of [params.whiteBaseSec, params.blackBaseSec, params.incSec])
-    if (!Number.isInteger(n) || n < 0 || n > 86400)
-      throw Error("Invalid clock");
-  return atomic(() => create(params));
-}
-export function joinRoom(...args: Parameters<typeof enter>) {
-  return atomic(() => enter(...args));
-}
-export function applyRoomMove(params: Parameters<typeof move>[0]) {
-  return atomic(() => move(params));
-}
-export function applyRoomAction(params: Parameters<typeof action>[0]) {
-  return atomic(() => action(params));
-}
-
 export interface AdminRoomSummary {
   code: string;
   matchId: string;
@@ -1142,9 +1139,7 @@ export function listAllRooms(): AdminRoomSummary[] {
         reviewCount: Object.keys(room.reviews ?? {}).length,
         liveSubscribers: listeners.get(room.code)?.size ?? 0,
       });
-    } catch {
-      // skip malformed row
-    }
+    } catch {}
   }
   return out;
 }
@@ -1304,9 +1299,7 @@ export function adminGetDatabaseStats() {
       else finished += 1;
       totalChatMessages += room.chatMessages?.length ?? 0;
       totalReviews += Object.keys(room.reviews ?? {}).length;
-    } catch {
-      // skip malformed row
-    }
+    } catch {}
   }
   return {
     dbPath,

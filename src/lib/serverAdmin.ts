@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { isRecord } from "@/lib/api";
 
 export type AnnouncementTone = "emerald" | "info" | "warning";
 
@@ -70,13 +71,13 @@ function configDb(): DatabaseSync {
   return db;
 }
 
-function readKv<T>(key: string): T | null {
+function readKv(key: string): unknown {
   try {
     const row = configDb()
       .prepare("SELECT v FROM admin_kv WHERE k=?")
       .get(key);
     if (!row?.v) return null;
-    return JSON.parse(String(row.v)) as T;
+    return JSON.parse(String(row.v));
   } catch {
     return null;
   }
@@ -94,9 +95,17 @@ function writeKv(key: string, value: unknown): void {
 }
 
 export function getGlobalAnnouncement(): GlobalAnnouncement | null {
-  const saved = readKv<GlobalAnnouncement>("announcement");
-  if (!saved || !saved.text?.trim()) return null;
-  return saved;
+  const saved = readKv("announcement");
+  if (!isRecord(saved) || typeof saved.text !== "string" || !saved.text.trim()) {
+    return null;
+  }
+  const tone: AnnouncementTone =
+    saved.tone === "warning" || saved.tone === "info" ? saved.tone : "emerald";
+  return {
+    text: saved.text,
+    tone,
+    updatedAt: typeof saved.updatedAt === "number" ? saved.updatedAt : 0,
+  };
 }
 
 export function setGlobalAnnouncement(
@@ -125,8 +134,8 @@ const DEFAULT_MAINTENANCE_MESSAGE =
   "New friend matches are briefly paused for server maintenance. Active games continue normally.";
 
 export function getMaintenanceConfig(): MaintenanceConfig {
-  const saved = readKv<MaintenanceConfig>("maintenance");
-  if (!saved) {
+  const saved = readKv("maintenance");
+  if (!isRecord(saved)) {
     return {
       enabled: false,
       message: DEFAULT_MAINTENANCE_MESSAGE,
@@ -135,7 +144,10 @@ export function getMaintenanceConfig(): MaintenanceConfig {
   }
   return {
     enabled: Boolean(saved.enabled),
-    message: saved.message?.trim() || DEFAULT_MAINTENANCE_MESSAGE,
+    message:
+      typeof saved.message === "string" && saved.message.trim()
+        ? saved.message.trim()
+        : DEFAULT_MAINTENANCE_MESSAGE,
     updatedAt: Number(saved.updatedAt ?? 0),
   };
 }

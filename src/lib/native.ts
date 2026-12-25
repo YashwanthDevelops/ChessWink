@@ -6,7 +6,7 @@ import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
 
-export type HapticKind = "move" | "capture" | "check" | "success" | "warning";
+type HapticKind = "move" | "capture" | "check" | "success" | "warning";
 
 export function isNativeApp(): boolean {
   return typeof window !== "undefined" && Capacitor.isNativePlatform();
@@ -32,9 +32,7 @@ export function triggerHaptic(kind: HapticKind): void {
         void Haptics.notification({ type: NotificationType.Warning });
         break;
     }
-  } catch {
-    // Ignore haptic errors on devices without a vibration motor
-  }
+  } catch {}
 }
 
 export function initNativeShell(): () => void {
@@ -47,16 +45,14 @@ export function initNativeShell(): () => void {
   void SplashScreen.hide().catch(() => {});
 
   const backHandle = App.addListener("backButton", ({ canGoBack }) => {
-    // 1. Close native <dialog open> modals (Sheet, FriendChat) cleanly
-    const nativeDialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+    const nativeDialog =
+      document.querySelector<HTMLDialogElement>("dialog[open]");
     if (nativeDialog) {
       const cancelEv = new Event("cancel", { cancelable: true });
       nativeDialog.dispatchEvent(cancelEv);
       if (nativeDialog.open) nativeDialog.close();
       return;
     }
-    // 2. Close custom role="dialog" popovers (EmoteTray, promotion picker),
-    //    but don't trap users on the non-dismissible analysis overlay.
     const customDialog = document.querySelector<HTMLElement>(
       '[role="dialog"]:not(.analysis-modal)',
     );
@@ -72,7 +68,6 @@ export function initNativeShell(): () => void {
     void App.exitApp();
   });
 
-  // Handle Android App Links & custom scheme invites (e.g. /play/ABC123)
   const urlHandle = App.addListener("appUrlOpen", ({ url }) => {
     try {
       const parsed = new URL(url);
@@ -82,9 +77,7 @@ export function initNativeShell(): () => void {
           `/friends/room/?code=${encodeURIComponent(match[1].toUpperCase())}`,
         );
       }
-    } catch {
-      // ignore malformed URLs
-    }
+    } catch {}
   });
 
   return () => {

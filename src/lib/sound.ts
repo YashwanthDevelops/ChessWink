@@ -1,12 +1,13 @@
-/**
- * Procedural Web Audio API Tactile Chess Sound Engine
- * Zero external MP3 dependencies · <2ms trigger latency · Offline ready
- */
-
 import { triggerHaptic } from "./native";
 import type { EmoteId } from "./emotes";
 
-export type ChessSoundEffect =
+declare global {
+  interface Window {
+    webkitAudioContext?: typeof AudioContext;
+  }
+}
+
+type ChessSoundEffect =
   | "move"
   | "capture"
   | "castle"
@@ -21,10 +22,10 @@ export type ChessSoundEffect =
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
-
   private moveSounds = true;
   private captureSounds = true;
   private hapticsEnabled = true;
+
   public configure(s: {
     soundEnabled: boolean;
     moveSounds: boolean;
@@ -38,17 +39,11 @@ class SoundEngine {
       this.hapticsEnabled = s.hapticsEnabled;
     }
   }
-  public setMuted(muted: boolean) {
-    this.muted = muted;
-  }
 
   private getContext(): AudioContext | null {
     if (this.muted || typeof window === "undefined") return null;
     if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext })
-          .webkitAudioContext;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
@@ -65,7 +60,6 @@ class SoundEngine {
     gainPeak = 0.24,
     duration = 0.065,
   ) {
-    // Warm wooden body
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "triangle";
@@ -84,7 +78,6 @@ class SoundEngine {
     osc.start(startTime);
     osc.stop(startTime + duration + 0.01);
 
-    // Crisp transient click (filtered noise)
     const bufferSize = Math.floor(ctx.sampleRate * 0.018);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -141,7 +134,11 @@ class SoundEngine {
       else if (effect === "capture" && this.captureSounds)
         triggerHaptic("capture");
       else if (effect === "check") triggerHaptic("check");
-      else if (effect === "brilliant" || effect === "best" || effect === "victory")
+      else if (
+        effect === "brilliant" ||
+        effect === "best" ||
+        effect === "victory"
+      )
         triggerHaptic("success");
       else if (effect === "blunder" || effect === "lowTime")
         triggerHaptic("warning");
@@ -157,55 +154,46 @@ class SoundEngine {
       case "move":
         this.woodTap(ctx, now, 210, 0.22, 0.06);
         break;
-
       case "capture":
         this.woodTap(ctx, now, 150, 0.3, 0.085);
         this.woodTap(ctx, now + 0.018, 280, 0.18, 0.045);
         break;
-
       case "castle":
         this.woodTap(ctx, now, 200, 0.2, 0.055);
         this.woodTap(ctx, now + 0.08, 235, 0.22, 0.06);
         break;
-
       case "check":
         this.woodTap(ctx, now, 185, 0.22, 0.06);
         this.tone(ctx, now + 0.02, 880, 0.19, 0.11, "triangle");
         this.tone(ctx, now + 0.02, 1320, 0.14, 0.06, "sine");
         break;
-
       case "brilliant":
         this.woodTap(ctx, now, 215, 0.2, 0.055);
-        this.tone(ctx, now + 0.03, 587.33, 0.22, 0.1, "sine"); // D5
-        this.tone(ctx, now + 0.095, 880.0, 0.26, 0.11, "sine"); // A5
-        this.tone(ctx, now + 0.16, 1174.66, 0.34, 0.12, "triangle"); // D6
+        this.tone(ctx, now + 0.03, 587.33, 0.22, 0.1, "sine");
+        this.tone(ctx, now + 0.095, 880.0, 0.26, 0.11, "sine");
+        this.tone(ctx, now + 0.16, 1174.66, 0.34, 0.12, "triangle");
         break;
-
       case "best":
         this.woodTap(ctx, now, 215, 0.2, 0.055);
-        this.tone(ctx, now + 0.04, 659.25, 0.16, 0.08, "sine"); // E5
-        this.tone(ctx, now + 0.1, 783.99, 0.22, 0.09, "sine"); // G5
+        this.tone(ctx, now + 0.04, 659.25, 0.16, 0.08, "sine");
+        this.tone(ctx, now + 0.1, 783.99, 0.22, 0.09, "sine");
         break;
-
       case "blunder":
         this.woodTap(ctx, now, 135, 0.24, 0.075);
         this.tone(ctx, now + 0.03, 210, 0.18, 0.1, "triangle");
         this.tone(ctx, now + 0.11, 155, 0.24, 0.11, "triangle");
         break;
-
       case "click":
         this.woodTap(ctx, now, 420, 0.085, 0.022);
         break;
-
       case "lowTime":
         this.tone(ctx, now, 960, 0.075, 0.09, "sine");
         break;
-
       case "victory":
-        this.tone(ctx, now, 523.25, 0.22, 0.1, "triangle"); // C5
-        this.tone(ctx, now + 0.09, 659.25, 0.24, 0.1, "triangle"); // E5
-        this.tone(ctx, now + 0.18, 783.99, 0.28, 0.11, "triangle"); // G5
-        this.tone(ctx, now + 0.28, 1046.5, 0.45, 0.12, "sine"); // C6
+        this.tone(ctx, now, 523.25, 0.22, 0.1, "triangle");
+        this.tone(ctx, now + 0.09, 659.25, 0.24, 0.1, "triangle");
+        this.tone(ctx, now + 0.18, 783.99, 0.28, 0.11, "triangle");
+        this.tone(ctx, now + 0.28, 1046.5, 0.45, 0.12, "sine");
         break;
     }
   }
@@ -269,7 +257,6 @@ class SoundEngine {
     src.start(startTime);
   }
 
-  /** Expressive short Web Audio synth cues for Clash Royale-style emotes */
   public playEmote(kind: EmoteId | "taunt", haptic = true) {
     if (haptic && this.hapticsEnabled && !this.muted) {
       if (kind === "angry" || kind === "wow") triggerHaptic("capture");
@@ -284,7 +271,6 @@ class SoundEngine {
 
     switch (kind) {
       case "laugh":
-        // Bouncy "he-he-he-haw" staccato chuckle
         this.glide(ctx, now, 420, 560, 0.095, 0.11, "triangle");
         this.glide(ctx, now + 0.11, 460, 620, 0.095, 0.11, "triangle");
         this.glide(ctx, now + 0.22, 500, 670, 0.095, 0.12, "triangle");

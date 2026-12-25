@@ -25,11 +25,6 @@ interface MoveClassificationFXProps {
   spotlight?: boolean;
 }
 
-/**
- * Distinct per-classification board animations with crisp circular SVG badges,
- * optional spotlight dim, and sliding italic callout pills (e.g. BRILLIANT !!,
- * QUEEN SACRIFICE!, BLUNDER ??) modeled on high-craft chess replays.
- */
 export function MoveClassificationFX({
   classification,
   col,
@@ -100,7 +95,6 @@ export function MoveClassificationFX({
       exit={{ opacity: 0, transition: { duration: reduced ? 0.08 : 0.14 } }}
       className="pointer-events-none absolute inset-0"
     >
-      {/* Optional dramatic spotlight vignette dimming non-active squares */}
       {!reduced && spotlight && (
         <motion.div
           key={`spot-${fxKey}`}
@@ -122,7 +116,6 @@ export function MoveClassificationFX({
           top: `${row * 12.5}%`,
         }}
       >
-        {/* Square semantic flash */}
         {!reduced &&
           (classification === "brilliant" ||
             classification === "blunder" ||
@@ -140,7 +133,6 @@ export function MoveClassificationFX({
             />
           )}
 
-        {/* Brilliant !! — Expanding radial halo + 6 sparkle rays */}
         {!reduced && classification === "brilliant" && (
           <>
             <motion.span
@@ -170,7 +162,6 @@ export function MoveClassificationFX({
           </>
         )}
 
-        {/* Great ! — Concentric ring pulse */}
         {!reduced && classification === "great" && (
           <motion.span
             initial={{ scale: 0.7, opacity: 0.85 }}
@@ -181,7 +172,6 @@ export function MoveClassificationFX({
           />
         )}
 
-        {/* Miss × — Dashed fading ring */}
         {!reduced && classification === "miss" && (
           <motion.span
             initial={{ scale: 0.85, opacity: 0.85 }}
@@ -192,7 +182,6 @@ export function MoveClassificationFX({
           />
         )}
 
-        {/* Blunder ?? — Crimson impact ring */}
         {!reduced && classification === "blunder" && (
           <motion.span
             initial={{ scale: 0.85, opacity: 0.9 }}
@@ -203,7 +192,6 @@ export function MoveClassificationFX({
           />
         )}
 
-        {/* Sliding italic callout banner (BRILLIANT !! / QUEEN SACRIFICE! / BLUNDER ??) */}
         {banner && !reduced && (
           <motion.span
             initial={{ opacity: 0, x: extendLeft ? 14 : -14, scale: 0.88 }}
@@ -228,7 +216,6 @@ export function MoveClassificationFX({
           </motion.span>
         )}
 
-        {/* Bold rounded-square white-rimmed SVG badge */}
         <motion.span
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
           animate={badgeAnimate}

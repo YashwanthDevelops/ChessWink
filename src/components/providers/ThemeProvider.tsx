@@ -43,9 +43,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       !("serviceWorker" in navigator)
     )
       return cleanupNative;
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
-      // The app remains usable if browser storage or service workers are disabled.
-    });
+    void navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .catch(() => {});
     return cleanupNative;
   }, []);
   useEffect(() => {

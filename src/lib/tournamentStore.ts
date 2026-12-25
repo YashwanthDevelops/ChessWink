@@ -13,7 +13,7 @@ import { recordAdminEvent } from "@/lib/serverAdmin";
 
 export type TournamentSize = 4 | 8 | 16;
 
-export interface TournamentPlayer {
+interface TournamentPlayer {
   id: string;
   token: string;
   name: string;
@@ -23,8 +23,8 @@ export interface TournamentPlayer {
 
 export interface TournamentMatch {
   id: string;
-  roundIndex: number; // 0-based (0 = first round)
-  matchIndex: number; // 0-based within round
+  roundIndex: number;
+  matchIndex: number;
   whitePlayerId: string | null;
   blackPlayerId: string | null;
   whiteName: string | null;
@@ -33,18 +33,18 @@ export interface TournamentMatch {
   status: "pending" | "waiting" | "playing" | "finished" | "bye" | "draw_tiebreak";
   winnerId: string | null;
   winnerName: string | null;
-  scoreLabel: string | null; // "1 – 0", "0 – 1", "½ – ½", "BYE"
+  scoreLabel: string | null;
   ply: number;
   termination: string | null;
 }
 
-export interface TournamentRound {
+interface TournamentRound {
   index: number;
-  label: string; // e.g. "Quarter-Finals", "Semi-Finals", "Final"
+  label: string;
   matches: TournamentMatch[];
 }
 
-export interface TournamentRecord {
+interface TournamentRecord {
   code: string;
   name: string;
   size: TournamentSize;
@@ -63,7 +63,7 @@ export interface TournamentRecord {
   rounds: TournamentRound[];
 }
 
-export interface PublicTournamentPlayer {
+interface PublicTournamentPlayer {
   id: string;
   name: string;
   seed: number;
@@ -95,10 +95,6 @@ function genCode(): string {
     out += CODE_ALPHABET[randomInt(0, CODE_ALPHABET.length)];
   }
   return out;
-}
-
-function genToken(): string {
-  return randomBytes(16).toString("hex");
 }
 
 function normalizeCode(raw: string): string {
@@ -164,38 +160,6 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
-function spawnMatchRoom(
-  t: TournamentRecord,
-  whiteName: string,
-  blackName: string,
-): string {
-  const created = createRoom({
-    creatorName: whiteName,
-    side: "white",
-    whiteBaseSec: t.whiteBaseSec,
-    blackBaseSec: t.blackBaseSec,
-    incSec: t.incSec,
-    timeControlLabel: t.timeControlLabel,
-  });
-  // Seat Black player immediately so both names appear on the board & clocks are ready
-  // Wait: players join with their own browser token when they open /play/<code>!
-  // If we pre-seat both tokens, a player clicking the link would become a spectator!
-  // Instead, leave the room open for the first two players to click the link — OR
-  // seat White with a deterministic token? Even better: we pass `creatorName` only?
-  // Wait: in roomStore, createRoom seats 1 player (White) with a random seatToken!
-  // If nobody has that seatToken in localStorage, BOTH players clicking `/play/<code>`
-  // would fight for the Black seat!
-  // SOLUTION: We attach the two players' tournament tokens directly as their seatTokens!
-  void blackName;
-  return created.room.code;
-}
-
-/**
- * Creates a ChessWink room for a tournament match and seats both players using
- * their tournament player tokens, so when either player opens `/play/<code>`
- * (or clicks "Play Match" from `/tournament/<code>`), they immediately sit in
- * their assigned White or Black seat with zero seat-token conflicts!
- */
 function createSeededMatchRoom(
   t: TournamentRecord,
   white: TournamentPlayer,
@@ -267,20 +231,17 @@ function advanceWinnersAndSpawnNextRooms(t: TournamentRecord): boolean {
       const feederA = curRound.matches[m * 2];
       const feederB = curRound.matches[m * 2 + 1];
 
-      // Populate White slot from feederA winner
       if (feederA?.winnerId && target.whitePlayerId !== feederA.winnerId) {
         target.whitePlayerId = feederA.winnerId;
         target.whiteName = feederA.winnerName;
         changed = true;
       }
-      // Populate Black slot from feederB winner
       if (feederB?.winnerId && target.blackPlayerId !== feederB.winnerId) {
         target.blackPlayerId = feederB.winnerId;
         target.blackName = feederB.winnerName;
         changed = true;
       }
 
-      // If both players are now known and match hasn't spawned a room yet -> auto-create room!
       if (
         target.status === "pending" &&
         target.whitePlayerId &&
@@ -303,7 +264,6 @@ function advanceWinnersAndSpawnNextRooms(t: TournamentRecord): boolean {
     }
   }
 
-  // Check if Final has a winner
   const finalMatch = t.rounds.at(-1)?.matches[0];
   if (finalMatch?.winnerId && t.status !== "completed") {
     t.status = "completed";
@@ -382,7 +342,6 @@ function startBracket(t: TournamentRecord): TournamentRecord {
     throw new Error("Need at least 2 players to start the tournament");
   }
 
-  // Pick smallest power of 2 >= players.length (4, 8, or 16) capped to t.size
   let bracketSize: TournamentSize = 4;
   if (t.players.length > 8) bracketSize = 16;
   else if (t.players.length > 4) bracketSize = 8;
@@ -402,7 +361,6 @@ function startBracket(t: TournamentRecord): TournamentRecord {
   const round0 = t.rounds[0];
   const matchCount = round0.matches.length;
 
-  // Distribute players evenly across Round 1 slots (gives BYEs cleanly if < bracketSize)
   for (let i = 0; i < matchCount; i++) {
     const match = round0.matches[i];
     const p1 = shuffled[i] ?? null;
@@ -435,7 +393,7 @@ function startBracket(t: TournamentRecord): TournamentRecord {
   return t;
 }
 
-export function toPublicTournament(t: TournamentRecord): PublicTournamentSnapshot {
+function toPublicTournament(t: TournamentRecord): PublicTournamentSnapshot {
   return {
     code: t.code,
     name: t.name,
@@ -527,9 +485,7 @@ export function listTournaments(): PublicTournamentSnapshot[] {
       const t = JSON.parse(String(row.body)) as TournamentRecord;
       if (syncTournamentMatches(t)) saveRaw(t);
       out.push(toPublicTournament(t));
-    } catch {
-      // skip malformed row
-    }
+    } catch {}
   }
   return out;
 }
@@ -581,7 +537,7 @@ export function joinTournament(params: {
     return { ok: false, status: 400, error: "Please enter your name." };
   }
 
-  const playerToken = incomingToken || genToken();
+  const playerToken = incomingToken || randomBytes(16).toString("hex");
   const player: TournamentPlayer = {
     id: `p-${t.players.length + 1}-${randomBytes(3).toString("hex")}`,
     token: playerToken,
@@ -592,7 +548,6 @@ export function joinTournament(params: {
   t.players.push(player);
   saveRaw(t);
 
-  // Auto-allocate & start the moment the lobby is full!
   if (t.autoStart && t.players.length >= t.size) {
     startBracket(t);
   }
@@ -632,7 +587,6 @@ export function adminTiebreakMatch(
     if (!white || !black) {
       return { ok: false, error: "Match players not assigned" };
     }
-    // Swap colors for tiebreak rematch!
     match.whitePlayerId = black.id;
     match.whiteName = black.name;
     match.blackPlayerId = white.id;
@@ -695,6 +649,3 @@ export function adminDeleteTournament(rawCode: string): boolean {
   if (ok) recordAdminEvent("admin", `Deleted tournament ${code}`);
   return ok;
 }
-
-// Keep unused helper reference out of bundle warnings
-void spawnMatchRoom;

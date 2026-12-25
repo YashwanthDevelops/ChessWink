@@ -101,10 +101,8 @@ function KingShoulders({
 function KingFaceBase({ skin = "#FFD2A8" }: { skin?: string }) {
   return (
     <g>
-      {/* Ears */}
       <circle cx="19" cy="48" r="5" fill={skin} stroke="#15141D" strokeWidth="3" />
       <circle cx="65" cy="48" r="5" fill={skin} stroke="#15141D" strokeWidth="3" />
-      {/* Face */}
       <rect
         x="20"
         y="30"
@@ -115,7 +113,6 @@ function KingFaceBase({ skin = "#FFD2A8" }: { skin?: string }) {
         stroke="#15141D"
         strokeWidth="3.4"
       />
-      {/* Cheek shine */}
       <ellipse cx="29" cy="39" rx="4" ry="2.2" fill="#FFFFFF" opacity="0.38" />
     </g>
   );
@@ -124,7 +121,6 @@ function KingFaceBase({ skin = "#FFD2A8" }: { skin?: string }) {
 function KingBeard({ y = 55, wide = false }: { y?: number; wide?: boolean }) {
   return (
     <g>
-      {/* Full royal chin beard */}
       <path
         d={
           wide
@@ -136,7 +132,6 @@ function KingBeard({ y = 55, wide = false }: { y?: number; wide?: boolean }) {
         strokeWidth="2.8"
         strokeLinejoin="round"
       />
-      {/* Handlebar mustache */}
       <path
         d={`M42 ${y - 2} C36 ${y - 7} 26 ${y - 6} 23 ${y - 1} C27 ${y + 3} 36 ${y + 3} 42 ${y} C48 ${y + 3} 57 ${y + 3} 61 ${y - 1} C58 ${y - 6} 48 ${y - 7} 42 ${y - 2} Z`}
         fill="#8A5633"
@@ -148,7 +143,7 @@ function KingBeard({ y = 55, wide = false }: { y?: number; wide?: boolean }) {
   );
 }
 
-export function RoyalEmoteArt({
+function RoyalEmoteArt({
   id,
   side,
   animate,
@@ -172,10 +167,8 @@ export function RoyalEmoteArt({
         <>
           <g className={`${styles.partBottom} ${styles.laughHead}`}>
             <KingFaceBase />
-            {/* Rosy laughing cheeks */}
             <circle cx="28" cy="50" r="4" fill="#FF7B89" opacity="0.55" />
             <circle cx="56" cy="50" r="4" fill="#FF7B89" opacity="0.55" />
-            {/* Wide open laughing mouth */}
             <KingBeard y={58} wide />
             <path
               className={`${styles.part} ${styles.laughMouth}`}
@@ -187,7 +180,6 @@ export function RoyalEmoteArt({
             />
             <path d="M34 54 L50 54 L49 57 L35 57 Z" fill="#FFFFFF" />
             <ellipse cx="42" cy="60.5" rx="5.5" ry="2.4" fill="#FF6B8B" />
-            {/* Happy squeezed ^ ^ eyes */}
             <path
               d="M28 45 Q33 39 38 45"
               fill="none"
@@ -202,7 +194,6 @@ export function RoyalEmoteArt({
               strokeWidth="3.6"
               strokeLinecap="round"
             />
-            {/* Raised brows */}
             <path d="M27 38 L37 36" stroke="#6E4427" strokeWidth="3" strokeLinecap="round" />
             <path d="M57 38 L47 36" stroke="#6E4427" strokeWidth="3" strokeLinecap="round" />
             <KingCrown
@@ -210,7 +201,6 @@ export function RoyalEmoteArt({
               className={`${styles.partBottom} ${styles.laughCrown}`}
             />
           </g>
-          {/* Floating laugh sparkles */}
           <g className={`${styles.part} ${styles.laughSpark}`}>
             <path d="M12 22 L14 17 L16 22 L21 24 L16 26 L14 31 L12 26 L7 24 Z" fill="#F7C948" stroke="#15141D" strokeWidth="1.4" />
             <path d="M71 19 L72.5 15 L74 19 L78 20.5 L74 22 L72.5 26 L71 22 L67 20.5 Z" fill="#6741FF" stroke="#15141D" strokeWidth="1.4" />
@@ -223,7 +213,6 @@ export function RoyalEmoteArt({
           <g className={`${styles.partBottom} ${styles.thumbHead}`}>
             <KingFaceBase />
             <KingBeard y={56} />
-            {/* Warm grin */}
             <path
               d="M35 55 Q42 62 49 55 Z"
               fill="#FFFFFF"
@@ -231,7 +220,6 @@ export function RoyalEmoteArt({
               strokeWidth="2.4"
               strokeLinejoin="round"
             />
-            {/* Bright approving eyes (one cheeky wink) */}
             <circle cx="33" cy="44" r="3.4" fill="#15141D" />
             <circle cx="34" cy="42.8" r="1.2" fill="#FFFFFF" />
             <path
@@ -243,7 +231,6 @@ export function RoyalEmoteArt({
             />
             <KingCrown gem={palette.gem} />
           </g>
-          {/* Starburst behind thumb */}
           <circle
             cx="65"
             cy="55"
@@ -254,7 +241,6 @@ export function RoyalEmoteArt({
             strokeDasharray="4 4"
             className={`${styles.part} ${styles.thumbBurst}`}
           />
-          {/* Giant snapping golden thumbs-up */}
           <g className={`${styles.partBottom} ${styles.thumbHand}`}>
             <path
               d="M54 57 C54 53 57 52 60 52 L61 45 C61 41 67 41 67 46 L66 52 L72 52 C75 52 76 55 75 57 C76 59 75 62 73 63 C74 65 73 68 70 68 L57 68 C54 68 54 65 54 63 Z"
@@ -281,7 +267,6 @@ export function RoyalEmoteArt({
         <>
           <g className={`${styles.partBottom} ${styles.cryHead}`}>
             <KingFaceBase />
-            {/* Waterfall tear streams */}
             <rect
               x="27"
               y="47"
@@ -305,7 +290,6 @@ export function RoyalEmoteArt({
               className={`${styles.part} ${styles.tearStream}`}
             />
             <KingBeard y={57} />
-            {/* Wobbly crying frown */}
             <path
               d="M34 61 Q42 53 50 61 Z"
               fill="#5D1628"
@@ -313,17 +297,14 @@ export function RoyalEmoteArt({
               strokeWidth="2.4"
               strokeLinejoin="round"
             />
-            {/* Sad watery eyes */}
             <ellipse cx="32" cy="45" rx="4.5" ry="3.8" fill="#FFFFFF" stroke="#15141D" strokeWidth="2.4" />
             <ellipse cx="52" cy="45" rx="4.5" ry="3.8" fill="#FFFFFF" stroke="#15141D" strokeWidth="2.4" />
             <circle cx="32" cy="46" r="2" fill="#15141D" />
             <circle cx="52" cy="46" r="2" fill="#15141D" />
-            {/* Drooping sad brows */}
             <path d="M26 40 L36 37" stroke="#6E4427" strokeWidth="3.2" strokeLinecap="round" />
             <path d="M58 40 L48 37" stroke="#6E4427" strokeWidth="3.2" strokeLinecap="round" />
             <KingCrown gem={palette.gem} />
           </g>
-          {/* Flying teardrop particles */}
           <path
             d="M23 48 C19 52 19 57 23 57 C27 57 27 52 23 48 Z"
             fill="#69E2FF"
@@ -343,7 +324,6 @@ export function RoyalEmoteArt({
 
       {id === "angry" && (
         <>
-          {/* Twin steam puffs shooting outward */}
           <g className={`${styles.part} ${styles.steamLeft}`}>
             <circle cx="13" cy="44" r="6" fill="#FFFFFF" stroke="#15141D" strokeWidth="2.2" />
             <circle cx="8" cy="40" r="4" fill="#FFFFFF" stroke="#15141D" strokeWidth="2" />
@@ -355,7 +335,6 @@ export function RoyalEmoteArt({
           <g className={`${styles.part} ${styles.angryHead}`}>
             <KingFaceBase skin="#FF8A7A" />
             <KingBeard y={57} />
-            {/* Gritted shouting teeth */}
             <rect
               x="32"
               y="54"
@@ -367,14 +346,11 @@ export function RoyalEmoteArt({
               strokeWidth="2.5"
             />
             <path d="M38 54 V62 M46 54 V62" stroke="#15141D" strokeWidth="1.8" />
-            {/* Furious eyes */}
             <circle cx="32" cy="46" r="3" fill="#15141D" />
             <circle cx="52" cy="46" r="3" fill="#15141D" />
-            {/* Slammed V-brows */}
             <path d="M25 38 L39 45" stroke="#4D1910" strokeWidth="4.4" strokeLinecap="round" />
             <path d="M59 38 L45 45" stroke="#4D1910" strokeWidth="4.4" strokeLinecap="round" />
             <KingCrown gem="#FF3B5C" />
-            {/* Popping comic anger vein */}
             <g className={`${styles.part} ${styles.angryVein}`}>
               <path
                 d="M62 29 L65 32 L68 29 M62 38 L65 35 L68 38 M60 31 L63 33.5 L60 36 M70 31 L67 33.5 L70 36"
@@ -391,7 +367,6 @@ export function RoyalEmoteArt({
 
       {id === "wow" && (
         <>
-          {/* Surprise speed lines */}
           <g className={`${styles.part} ${styles.wowRays}`} stroke="#F7C948" strokeWidth="3" strokeLinecap="round">
             <line x1="10" y1="22" x2="18" y2="27" />
             <line x1="74" y1="22" x2="66" y2="27" />
@@ -401,7 +376,6 @@ export function RoyalEmoteArt({
           <g className={`${styles.partBottom} ${styles.wowHead}`}>
             <KingFaceBase />
             <KingBeard y={58} wide />
-            {/* Tall shocked O mouth */}
             <ellipse
               cx="42"
               cy="59"
@@ -411,16 +385,13 @@ export function RoyalEmoteArt({
               stroke="#15141D"
               strokeWidth="2.6"
             />
-            {/* Giant widening eyes */}
             <circle cx="32" cy="44" r="5.6" fill="#FFFFFF" stroke="#15141D" strokeWidth="2.6" />
             <circle cx="52" cy="44" r="5.6" fill="#FFFFFF" stroke="#15141D" strokeWidth="2.6" />
             <circle cx="32" cy="44" r="2.2" fill="#15141D" />
             <circle cx="52" cy="44" r="2.2" fill="#15141D" />
-            {/* High surprised brows */}
             <path d="M27 36 Q32 32 37 36" fill="none" stroke="#6E4427" strokeWidth="2.8" strokeLinecap="round" />
             <path d="M47 36 Q52 32 57 36" fill="none" stroke="#6E4427" strokeWidth="2.8" strokeLinecap="round" />
           </g>
-          {/* Levitating popped crown */}
           <KingCrown
             gem={palette.gem}
             className={`${styles.partBottom} ${styles.wowCrown}`}
@@ -433,7 +404,6 @@ export function RoyalEmoteArt({
           <g className={`${styles.part} ${styles.sweatHead}`}>
             <KingFaceBase />
             <KingBeard y={56} />
-            {/* Tense crooked grimace */}
             <path
               d="M34 57 Q42 54 50 58"
               fill="none"
@@ -441,18 +411,15 @@ export function RoyalEmoteArt({
               strokeWidth="3.2"
               strokeLinecap="round"
             />
-            {/* Eyes with darting pupils */}
             <circle cx="32" cy="44" r="4.8" fill="#FFFFFF" stroke="#15141D" strokeWidth="2.4" />
             <circle cx="52" cy="44" r="4.8" fill="#FFFFFF" stroke="#15141D" strokeWidth="2.4" />
             <g className={`${styles.part} ${styles.sweatPupils}`}>
               <circle cx="33" cy="44" r="2.2" fill="#15141D" />
               <circle cx="53" cy="44" r="2.2" fill="#15141D" />
             </g>
-            {/* Uneven worried brows */}
             <path d="M26 38 L37 36" stroke="#6E4427" strokeWidth="3" strokeLinecap="round" />
             <path d="M47 36 L58 39" stroke="#6E4427" strokeWidth="3" strokeLinecap="round" />
             <KingCrown gem={palette.gem} />
-            {/* Oversized glossy sweat drop */}
             <g className={`${styles.part} ${styles.sweatDrop}`}>
               <path
                 d="M62 34 C57 41 57 47 62 47 C67 47 67 41 62 34 Z"
@@ -471,7 +438,6 @@ export function RoyalEmoteArt({
           <g className={`${styles.partBottom} ${styles.thinkHead}`}>
             <KingFaceBase />
             <KingBeard y={56} />
-            {/* Thoughtful flat-smirk mouth */}
             <path
               d="M37 56 Q44 55 49 53"
               fill="none"
@@ -479,16 +445,13 @@ export function RoyalEmoteArt({
               strokeWidth="3"
               strokeLinecap="round"
             />
-            {/* Upward squinting eyes */}
             <circle cx="32" cy="44" r="3.2" fill="#15141D" />
             <circle cx="52" cy="43" r="3.6" fill="#15141D" />
             <circle cx="33" cy="43" r="1.1" fill="#FFFFFF" />
             <circle cx="53" cy="42" r="1.2" fill="#FFFFFF" />
-            {/* One raised, one flat brow */}
             <path d="M27 38 L37 39" stroke="#6E4427" strokeWidth="3.2" strokeLinecap="round" />
             <path d="M46 37 Q52 32 58 36" fill="none" stroke="#6E4427" strokeWidth="3.2" strokeLinecap="round" />
             <KingCrown gem={palette.gem} />
-            {/* Hand resting on chin */}
             <path
               d="M34 72 C34 65 40 62 46 64 C51 66 50 74 44 75 Z"
               fill="#FFD2A8"
@@ -496,7 +459,6 @@ export function RoyalEmoteArt({
               strokeWidth="2.8"
             />
           </g>
-          {/* Floating comic question mark */}
           <text
             x="66"
             y="30"
@@ -518,7 +480,6 @@ export function RoyalEmoteArt({
           <g className={`${styles.partBottom} ${styles.coolHead}`}>
             <KingFaceBase />
             <KingBeard y={56} />
-            {/* Smug confident smirk */}
             <path
               d="M36 56 Q44 61 52 54"
               fill="none"
@@ -533,7 +494,6 @@ export function RoyalEmoteArt({
               strokeWidth="1.4"
               strokeLinecap="round"
             />
-            {/* Cool dropping sunglasses */}
             <g className={`${styles.part} ${styles.shades}`}>
               <rect x="21" y="40" width="18" height="11" rx="3.5" fill="#15141D" stroke="#0B0A10" strokeWidth="2" />
               <rect x="45" y="40" width="18" height="11" rx="3.5" fill="#15141D" stroke="#0B0A10" strokeWidth="2" />
@@ -542,7 +502,6 @@ export function RoyalEmoteArt({
             </g>
             <KingCrown gem="#FFD700" />
           </g>
-          {/* Golden victory glints */}
           <path
             d="M14 16 L16 10 L18 16 L24 18 L18 20 L16 26 L14 20 L8 18 Z"
             fill="#F7C948"
@@ -670,7 +629,6 @@ export function EmoteTrigger({
 }: {
   open: boolean;
   muted: boolean;
-  /** 0 = ready, 1 = full cooldown remaining */
   cooldownProgress: number;
   onToggle: () => void;
 }) {
@@ -757,8 +715,8 @@ export function EmoteTray({
       }
     };
     const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
       if (trayRef.current?.contains(target)) return;
       if (target.closest('[data-emote-trigger="true"]')) return;
       onClose();

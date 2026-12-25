@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { isRecord } from "@/lib/api";
 import { corsHeaders, corsPreflight } from "@/lib/cors";
+import { isSquare, toPromotion } from "@/lib/game";
 import {
   applyRoomAction,
   applyRoomMove,
@@ -7,6 +9,25 @@ import {
   joinRoom,
   toPublicSnapshot,
 } from "@/lib/roomStore";
+
+const ROOM_ACTIONS = [
+  "resign",
+  "offerDraw",
+  "acceptDraw",
+  "declineDraw",
+  "addTime",
+  "rematch",
+  "emote",
+] as const;
+
+type RoomAction = (typeof ROOM_ACTIONS)[number];
+
+function isRoomAction(value: unknown): value is RoomAction {
+  return (
+    typeof value === "string" &&
+    ROOM_ACTIONS.some((action) => action === value)
+  );
+}
 
 export function OPTIONS(req: Request) {
   return corsPreflight(req);
@@ -42,10 +63,15 @@ export async function POST(
         { status: 413, headers },
       );
     }
-    const body = JSON.parse(raw);
+    const body: unknown = JSON.parse(raw);
+    if (!isRecord(body)) {
+      return NextResponse.json({ error: "Bad request" }, { status: 400, headers });
+    }
 
     if (body.type === "join") {
-      const res = joinRoom(code, String(body.name ?? "Friend"), body.seatToken);
+      const seatToken =
+        typeof body.seatToken === "string" ? body.seatToken : undefined;
+      const res = joinRoom(code, String(body.name ?? "Friend"), seatToken);
       if (!res) {
         return NextResponse.json(
           { error: "Match room not found" },
@@ -56,12 +82,18 @@ export async function POST(
     }
 
     if (body.type === "move") {
+      if (!isSquare(body.from) || !isSquare(body.to)) {
+        return NextResponse.json(
+          { error: "Invalid move coordinates" },
+          { status: 400, headers },
+        );
+      }
       const res = applyRoomMove({
         code,
         seatToken: String(body.seatToken ?? ""),
         from: body.from,
         to: body.to,
-        promotion: body.promotion,
+        promotion: toPromotion(body.promotion),
         clientRttMs:
           typeof body.clientRttMs === "number" ? body.clientRttMs : undefined,
       });
@@ -75,6 +107,12 @@ export async function POST(
     }
 
     if (body.type === "action") {
+      if (!isRoomAction(body.action)) {
+        return NextResponse.json(
+          { error: "Unknown room action" },
+          { status: 400, headers },
+        );
+      }
       const res = applyRoomAction({
         code,
         seatToken: String(body.seatToken ?? ""),

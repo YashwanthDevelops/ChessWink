@@ -1,9 +1,9 @@
 "use client";
 import { useSyncExternalStore } from "react";
 
-export type EngineLoadState = "idle" | "loading" | "ready" | "error";
+type EngineLoadState = "idle" | "loading" | "ready" | "error";
 
-export interface EngineStatusSnapshot {
+interface EngineStatusSnapshot {
   stockfish: EngineLoadState;
   stockfishThreads: number;
   stockfishLabel: string;
@@ -34,7 +34,7 @@ export function getEngineStatus(): EngineStatusSnapshot {
   return snapshot;
 }
 
-export function subscribeEngineStatus(listener: () => void) {
+function subscribeEngineStatus(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

@@ -1,5 +1,20 @@
 const DEFAULT_REMOTE_ORIGIN = "https://chesswink.onrender.com";
 
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export async function readJsonObject(
+  req: Request,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = await req.json();
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function apiUrl(
   path: string,
   origin = process.env.NEXT_PUBLIC_API_ORIGIN ?? "",

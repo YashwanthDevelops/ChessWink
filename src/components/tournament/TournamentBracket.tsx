@@ -72,9 +72,7 @@ export function TournamentBracket({ code: rawCode }: { code: string }) {
       const savedPlayer = localStorage.getItem(playerKey);
       if (savedToken) setMyToken(savedToken);
       if (savedPlayer) setMyPlayerId(savedPlayer);
-    } catch {
-      // ignore restricted storage
-    }
+    } catch {}
   }, [tokenKey, playerKey]);
 
   const loadTournament = React.useCallback(async () => {
@@ -106,7 +104,6 @@ export function TournamentBracket({ code: rawCode }: { code: string }) {
     myPlayerId && tournament?.players.some((p) => p.id === myPlayerId),
   );
 
-  // Auto-open the clean name prompt for first-time players arriving at an open lobby
   React.useEffect(() => {
     if (
       !hydrated ||
@@ -154,9 +151,7 @@ export function TournamentBracket({ code: rawCode }: { code: string }) {
         try {
           localStorage.setItem(tokenKey, data.playerToken);
           localStorage.setItem(playerKey, data.playerId);
-        } catch {
-          // ignore
-        }
+        } catch {}
       } catch {
         setJoinError("Network error joining tournament.");
       } finally {
@@ -193,12 +188,9 @@ export function TournamentBracket({ code: rawCode }: { code: string }) {
       setCopied(true);
       soundEngine.play("click");
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // ignore
-    }
+    } catch {}
   };
 
-  // Find the player's currently active match across rounds (latest round first)
   const myActiveMatch = React.useMemo(() => {
     if (!tournament || !myPlayerId) return null;
     for (let r = tournament.rounds.length - 1; r >= 0; r--) {
@@ -245,7 +237,6 @@ export function TournamentBracket({ code: rawCode }: { code: string }) {
 
   return (
     <div className={styles.page}>
-      {/* Hero Header */}
       <header className={styles.hero}>
         <div className={styles.heroMeta}>
           <span className={styles.eyebrow}>
@@ -295,32 +286,34 @@ export function TournamentBracket({ code: rawCode }: { code: string }) {
         </p>
       )}
 
-      {/* Prominent "Your Match Is Ready" Banner */}
-      {myActiveMatch && myActiveMatch.match.roomCode && (
-        <div className={styles.yourMatchBanner}>
-          <div className={styles.yourMatchText}>
-            <strong>
-              Your {myActiveMatch.roundLabel} match is ready!
-            </strong>
-            <span>
-              {myActiveMatch.match.whiteName} (White) vs{" "}
-              {myActiveMatch.match.blackName} (Black) ·{" "}
-              {tournament.timeControlLabel}
-            </span>
+      {(() => {
+        const activeRoomCode = myActiveMatch?.match.roomCode;
+        if (!myActiveMatch || !activeRoomCode) return null;
+        return (
+          <div className={styles.yourMatchBanner}>
+            <div className={styles.yourMatchText}>
+              <strong>
+                Your {myActiveMatch.roundLabel} match is ready!
+              </strong>
+              <span>
+                {myActiveMatch.match.whiteName} (White) vs{" "}
+                {myActiveMatch.match.blackName} (Black) ·{" "}
+                {tournament.timeControlLabel}
+              </span>
+            </div>
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              onClick={() => openMyMatch(activeRoomCode)}
+            >
+              <Play size={16} weight="fill" />
+              Play Match
+              <ArrowRight size={15} weight="bold" />
+            </button>
           </div>
-          <button
-            type="button"
-            className={styles.primaryBtn}
-            onClick={() => openMyMatch(myActiveMatch.match.roomCode!)}
-          >
-            <Play size={16} weight="fill" />
-            Play Match
-            <ArrowRight size={15} weight="bold" />
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
-      {/* Lobby View while waiting for players */}
       {tournament.status === "lobby" && (
         <section className={styles.lobbyCard}>
           <div className={styles.lobbyTop}>
@@ -387,7 +380,6 @@ export function TournamentBracket({ code: rawCode }: { code: string }) {
         </section>
       )}
 
-      {/* Football Qualification / Knockout Bracket Tree */}
       <section className={styles.bracketWrap} aria-label="Knockout Bracket">
         <div className={styles.bracketGrid}>
           {tournament.rounds.map((round, rIdx) => {
@@ -504,33 +496,36 @@ export function TournamentBracket({ code: rawCode }: { code: string }) {
                             </span>
                           </div>
 
-                          {match.roomCode && (
-                            <div className={styles.matchFooter}>
-                              {isMine &&
-                              (match.status === "playing" ||
-                                match.status === "waiting") ? (
-                                <button
-                                  type="button"
-                                  className={styles.playLink}
-                                  onClick={() => openMyMatch(match.roomCode!)}
-                                >
-                                  <Play size={11} weight="fill" />
-                                  Play Match
-                                </button>
-                              ) : (
-                                <Link
-                                  href={`/play/${match.roomCode}`}
-                                  prefetch={false}
-                                  className={styles.spectateLink}
-                                >
-                                  <Eye size={12} weight="bold" />
-                                  {match.status === "finished"
-                                    ? "View board"
-                                    : "Spectate"}
-                                </Link>
-                              )}
-                            </div>
-                          )}
+                          {match.roomCode && (() => {
+                            const matchRoomCode = match.roomCode;
+                            return (
+                              <div className={styles.matchFooter}>
+                                {isMine &&
+                                (match.status === "playing" ||
+                                  match.status === "waiting") ? (
+                                  <button
+                                    type="button"
+                                    className={styles.playLink}
+                                    onClick={() => openMyMatch(matchRoomCode)}
+                                  >
+                                    <Play size={11} weight="fill" />
+                                    Play Match
+                                  </button>
+                                ) : (
+                                  <Link
+                                    href={`/play/${matchRoomCode}`}
+                                    prefetch={false}
+                                    className={styles.spectateLink}
+                                  >
+                                    <Eye size={12} weight="bold" />
+                                    {match.status === "finished"
+                                      ? "View board"
+                                      : "Spectate"}
+                                  </Link>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     );
@@ -540,7 +535,6 @@ export function TournamentBracket({ code: rawCode }: { code: string }) {
             );
           })}
 
-          {/* Champion Trophy Column */}
           <div className={styles.championCol}>
             <div className={styles.roundHeader}>Champion</div>
             <div

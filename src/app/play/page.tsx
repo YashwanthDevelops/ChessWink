@@ -46,7 +46,7 @@ import {
 } from "@/store/useDesignStore";
 import { BOT_ROSTER, MOVE_CLASSIFICATIONS } from "@/lib/tokens";
 import { computeMaterial, findHangingSquares } from "@/engine/chessEngine";
-import { engineJob, useReview } from "@/engine/client";
+import { requestBotMove, requestHint, useReview } from "@/engine/client";
 import { computeHumanThinkMs, preloadMaia } from "@/engine/maiaBridge";
 import { detectOpening } from "@/engine/reviewEngine";
 import {
@@ -56,9 +56,15 @@ import {
 } from "@/lib/botChatter";
 import type { BotMood } from "@/components/chess/BotAvatar";
 import { soundEngine } from "@/lib/sound";
-import { afterMove, preset, remaining } from "@/lib/game";
+import {
+  afterMove,
+  preset,
+  remaining,
+  toPromotion,
+  type PromotionPiece,
+} from "@/lib/game";
 
-type Choice = { from: Square; to: Square; promotion?: "q" | "r" | "b" | "n" };
+type Choice = { from: Square; to: Square; promotion?: PromotionPiece };
 function fresh(
   botId: string,
   tc: string,
@@ -194,10 +200,17 @@ function Game({
   }, [game.pgn]);
   const moves = useMemo(() => chess.history({ verbose: true }), [chess]),
     count = moves.length,
-    turn = chess.turn(),
-    clock = game.clocks.at(-1)!;
+    turn = chess.turn();
+  const clock = useMemo(
+    () =>
+      game.clocks.at(-1) ?? {
+        w: control.baseSec * 1000,
+        b: control.baseSec * 1000,
+        since: null,
+      },
+    [game.clocks, control.baseSec],
+  );
   useEffect(() => {
-    // Let the player make the first move before fetching Maia's model.
     if (count > 0 && bot.elo <= 1950 && !maiaPreloaded.current) {
       maiaPreloaded.current = true;
       preloadMaia();
@@ -358,7 +371,6 @@ function Game({
                 : "move",
         );
 
-        // Trigger expressive Chess.com-style bot dialogue on key events
         const plyAfter = count + 1;
         const isBotMove = m.color !== player;
         const mat = computeMaterial(c);
@@ -398,7 +410,7 @@ function Game({
     const thinkMs = computeHumanThinkMs(game.fen, bot);
     const priorFens = moves.slice(-8).map((mv) => mv.before);
     const timer = setTimeout(() => {
-      cancel = engineJob<Choice>(
+      cancel = requestBotMove(
         { type: "bot", fen: game.fen, bot, priorFens },
         (m) => {
           if (m) commit(m);
@@ -428,18 +440,16 @@ function Game({
         commit({
           from: queued.from,
           to: queued.to,
-          promotion: legal.promotion as Choice["promotion"],
+          promotion: toPromotion(legal.promotion),
         });
       }
-    } catch {
-      // Premove no longer legal after bot's reply
-    }
+    } catch {}
   }, [premove, ended, live, turn, player, game.fen, commit]);
   const [asking, ask] = useState(false);
   useEffect(() => {
     if (!asking || ended || !coach || !live || turn !== player) return;
-    return engineJob<BoardArrow>(
-      { type: "hint", fen: game.fen },
+    return requestHint(
+      game.fen,
       (move) => {
         ask(false);
         setHint(move);

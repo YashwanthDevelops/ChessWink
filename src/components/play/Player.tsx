@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ClockPill } from "@/components/ui/ClockPill";
 import { BotAvatar, type BotMood } from "@/components/chess/BotAvatar";
 import { useDesignStore } from "@/store/useDesignStore";
-import { ChessPiece } from "@/components/chess/ChessPiece";
+import { ChessPiece, toPieceCode } from "@/components/chess/ChessPiece";
 import type { BotProfile } from "@/lib/tokens";
 import type { Side } from "@/store/useDesignStore";
 import type { PieceSymbol } from "chess.js";
@@ -95,10 +95,7 @@ export function Player({
             {captured.map((type, i) => (
               <ChessPiece
                 key={i}
-                piece={
-                  ((side === "w" ? "b" : "w") +
-                    type.toUpperCase()) as import("@/components/chess/ChessPiece").PieceCode
-                }
+                piece={toPieceCode(side === "w" ? "b" : "w", type)}
                 className="size-5 shrink-0"
               />
             ))}

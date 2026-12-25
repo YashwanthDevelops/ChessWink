@@ -10,6 +10,7 @@ import {
   recordLoginFailure,
   verifyAdminPassword,
 } from "@/lib/adminAuth";
+import { isRecord } from "@/lib/api";
 import { recordAdminEvent } from "@/lib/serverAdmin";
 
 export const dynamic = "force-dynamic";
@@ -54,8 +55,11 @@ export async function POST(req: Request) {
   }
   let password = "";
   try {
-    const parsed = JSON.parse(raw) as { password?: unknown };
-    password = typeof parsed.password === "string" ? parsed.password : "";
+    const parsed: unknown = JSON.parse(raw);
+    password =
+      isRecord(parsed) && typeof parsed.password === "string"
+        ? parsed.password
+        : "";
   } catch {
     return Response.json(
       { error: "Invalid request" },

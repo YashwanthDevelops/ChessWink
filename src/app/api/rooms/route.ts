@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { adminClientIp } from "@/lib/adminAuth";
+import { isRecord } from "@/lib/api";
 import { createRoom } from "@/lib/roomStore";
 import { corsHeaders, corsPreflight } from "@/lib/cors";
 import { getMaintenanceConfig, recordAdminEvent } from "@/lib/serverAdmin";
@@ -7,21 +9,6 @@ const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 15;
 const MAX_BODY_BYTES = 8_192;
 const buckets = new Map<string, number[]>();
-
-function clientIp(req: Request): string {
-  const realIp = req.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const parts = forwarded
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const rightmost = parts.at(-1);
-    if (rightmost) return rightmost;
-  }
-  return "local";
-}
 
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
@@ -60,7 +47,7 @@ export async function POST(req: Request) {
       { status: 503, headers },
     );
   }
-  if (isRateLimited(clientIp(req))) {
+  if (isRateLimited(adminClientIp(req))) {
     return NextResponse.json(
       { error: "Too many matches created. Please wait a minute." },
       { status: 429, headers },
@@ -75,8 +62,8 @@ export async function POST(req: Request) {
         { status: 413, headers },
       );
     }
-    const body = JSON.parse(raw) as Record<string, unknown>;
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
+    const body: unknown = JSON.parse(raw);
+    if (!isRecord(body)) {
       return NextResponse.json(
         { error: "Invalid request" },
         { status: 400, headers },

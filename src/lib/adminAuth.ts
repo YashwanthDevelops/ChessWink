@@ -6,7 +6,7 @@ import {
 } from "node:crypto";
 
 export const ADMIN_COOKIE_NAME = "cw_admin_session";
-const SESSION_TTL_SEC = 12 * 60 * 60; // 12 hours
+const SESSION_TTL_SEC = 12 * 60 * 60;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_FAILURES = 5;
 
@@ -55,7 +55,11 @@ export function verifyAdminSessionToken(
   const parts = token.split(".");
   if (parts.length !== 3) return false;
   const [expStr, nonce, sig] = parts;
-  if (!/^\d+$/.test(expStr) || !/^[a-f0-9]{32}$/.test(nonce) || !/^[a-f0-9]{64}$/.test(sig)) {
+  if (
+    !/^\d+$/.test(expStr) ||
+    !/^[a-f0-9]{32}$/.test(nonce) ||
+    !/^[a-f0-9]{64}$/.test(sig)
+  ) {
     return false;
   }
   const exp = Number(expStr);
@@ -66,21 +70,19 @@ export function verifyAdminSessionToken(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function parseCookie(header: string | null, name: string): string | null {
-  if (!header) return null;
-  for (const part of header.split(";")) {
-    const idx = part.indexOf("=");
-    if (idx < 0) continue;
-    const key = part.slice(0, idx).trim();
-    if (key === name) {
-      return decodeURIComponent(part.slice(idx + 1).trim());
+export function isAdminRequest(req: Request, nowMs = Date.now()): boolean {
+  const header = req.headers.get("cookie");
+  let token: string | null = null;
+  if (header) {
+    for (const part of header.split(";")) {
+      const idx = part.indexOf("=");
+      if (idx < 0) continue;
+      if (part.slice(0, idx).trim() === ADMIN_COOKIE_NAME) {
+        token = decodeURIComponent(part.slice(idx + 1).trim());
+        break;
+      }
     }
   }
-  return null;
-}
-
-export function isAdminRequest(req: Request, nowMs = Date.now()): boolean {
-  const token = parseCookie(req.headers.get("cookie"), ADMIN_COOKIE_NAME);
   return verifyAdminSessionToken(token, nowMs);
 }
 

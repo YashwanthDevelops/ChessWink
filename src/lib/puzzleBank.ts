@@ -1,8 +1,10 @@
-import { Chess, type Square } from "chess.js";
+import { Chess } from "chess.js";
+import { isRecord } from "./api";
+import { isSquare, toPromotion } from "./game";
 import type { PuzzleStep, TacticalPuzzle } from "./puzzles";
 import { explainVerifiedLine, secureRandom } from "./puzzleEngine";
 
-export type CompactBankPuzzle = [
+type CompactBankPuzzle = [
   id: string,
   preFen: string,
   moves: string,
@@ -94,17 +96,18 @@ const THEME_FALLBACK_TITLES: Record<string, string> = {
   "Winning Capture": "Winning Tactic",
 };
 
-export function parseUciStep(uci: string): PuzzleStep | null {
+function parseUciStep(uci: string): PuzzleStep | null {
   const clean = uci.trim();
   if (clean.length < 4 || clean.length > 5) return null;
-  const from = clean.slice(0, 2) as Square;
-  const to = clean.slice(2, 4) as Square;
-  if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) return null;
-  const promo = clean.length === 5 ? clean[4].toLowerCase() : undefined;
-  if (promo && !["q", "r", "b", "n"].includes(promo)) return null;
-  return promo
-    ? { from, to, promotion: promo as "q" | "r" | "b" | "n" }
-    : { from, to };
+  const from = clean.slice(0, 2);
+  const to = clean.slice(2, 4);
+  if (!isSquare(from) || !isSquare(to)) return null;
+  if (clean.length === 5) {
+    const promotion = toPromotion(clean[4].toLowerCase());
+    if (!promotion) return null;
+    return { from, to, promotion };
+  }
+  return { from, to };
 }
 
 export function getStepHint(
@@ -116,9 +119,7 @@ export function getStepHint(
     const chess = new Chess(fen);
     const piece = chess.get(step.from);
     if (piece) pieceName = PIECE_NAMES[piece.type] ?? "piece";
-  } catch {
-    // Keep generic fallback if FEN cannot be inspected.
-  }
+  } catch {}
 
   const promoSuffix = step.promotion
     ? ` and promote to a ${PROMOTION_NAMES[step.promotion] ?? "Queen"}`
@@ -152,21 +153,33 @@ function titleForEntry(
   return THEME_FALLBACK_TITLES[theme] ?? "Winning Tactic";
 }
 
-export function parseBankPayload(
-  payload: CompactPuzzleBankPayload,
-): BankPuzzleEntry[] {
-  if (!payload || !Array.isArray(payload.puzzles) || !Array.isArray(payload.themes)) {
+export function parseBankPayload(payload: unknown): BankPuzzleEntry[] {
+  if (
+    !isRecord(payload) ||
+    !Array.isArray(payload.puzzles) ||
+    !Array.isArray(payload.themes)
+  ) {
     return [];
   }
-  const themeNames = payload.themes;
+  const themeNames = payload.themes.map(String);
   const out: BankPuzzleEntry[] = [];
   for (const row of payload.puzzles) {
     if (!Array.isArray(row) || row.length < 6) continue;
-    const [id, preFen, moves, rating, primaryIdx, themeIndices, motif = ""] = row;
+    const [id, preFen, moves, rating, primaryIdx, themeIndices, motif = ""] =
+      row;
+    if (
+      typeof id !== "string" ||
+      typeof preFen !== "string" ||
+      typeof moves !== "string" ||
+      typeof rating !== "number" ||
+      typeof primaryIdx !== "number"
+    ) {
+      continue;
+    }
     const theme = themeNames[primaryIdx] ?? "Winning Capture";
     const themes = Array.isArray(themeIndices)
       ? themeIndices
-          .map((idx) => themeNames[idx])
+          .map((idx) => (typeof idx === "number" ? themeNames[idx] : undefined))
           .filter((name): name is string => Boolean(name))
       : [theme];
     out.push({
@@ -277,18 +290,13 @@ export function pickBankEntry(params: {
   const byTheme =
     theme === "All"
       ? entries
-      : entries.filter(
-          (p) => p.theme === theme || p.themes.includes(theme),
-        );
+      : entries.filter((p) => p.theme === theme || p.themes.includes(theme));
   const source = byTheme.length > 0 ? byTheme : entries;
 
-  // First try completely unseen puzzles (excluding current + full history)
   let pool = source.filter(
     (p) => p.id !== currentId && !excludeIds.has(p.id),
   );
 
-  // If the user has genuinely solved every puzzle in this theme, recycle the
-  // oldest 30% while keeping the most recent 70% + currentId excluded.
   if (pool.length === 0) {
     const keepRecentCount = Math.min(
       Math.max(10, Math.floor(source.length * 0.7)),
@@ -305,8 +313,6 @@ export function pickBankEntry(params: {
     pool = [...source];
   }
 
-  // Organic Chess.com-style variety in rated mode: mostly near rating,
-  // occasionally a slightly harder stretch puzzle or easier warmup.
   let desiredMin = targetRating - ratingWindow;
   let desiredMax = targetRating + ratingWindow;
   if (allowSpread) {
@@ -348,27 +354,18 @@ export function pickBankEntry(params: {
   return candidates[pickIndex] ?? null;
 }
 
-function hashDay(day: number): number {
-  let h = (day ^ 0x9e3779b9) >>> 0;
-  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
 export function pickDailyBankEntry(
   entries: readonly BankPuzzleEntry[],
   day: number,
 ): BankPuzzleEntry | null {
   if (entries.length === 0) return null;
-  // Daily puzzles shine in the 950–1900 tactical sweet spot (multi-move combinations)
   const featured = entries.filter((p) => p.rating >= 950 && p.rating <= 1900);
   const pool = featured.length > 0 ? featured : entries;
-  return pool[hashDay(day) % pool.length] ?? null;
+  let h = (day ^ 0x9e3779b9) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return pool[((h ^ (h >>> 16)) >>> 0) % pool.length] ?? null;
 }
-
-// ============================================================================
-// Client-side Bank Cache & Optional Live Daily Puzzle Feed
-// ============================================================================
 
 let cachedBank: BankPuzzleEntry[] | null = null;
 let inflightBank: Promise<BankPuzzleEntry[]> | null = null;
@@ -376,15 +373,6 @@ const cachedDailyByDay = new Map<number, TacticalPuzzle>();
 
 export function getLoadedPuzzleBank(): readonly BankPuzzleEntry[] {
   return cachedBank ?? [];
-}
-
-export function isPuzzleBankLoaded(): boolean {
-  return cachedBank !== null && cachedBank.length > 0;
-}
-
-export function setLoadedPuzzleBankForTest(entries: BankPuzzleEntry[] | null) {
-  cachedBank = entries;
-  inflightBank = null;
 }
 
 export async function loadPuzzleBank(): Promise<readonly BankPuzzleEntry[]> {
@@ -395,9 +383,9 @@ export async function loadPuzzleBank(): Promise<readonly BankPuzzleEntry[]> {
   inflightBank = fetch("/puzzles/tactics-bank.json", {
     cache: "force-cache",
   })
-    .then((res) => {
+    .then(async (res): Promise<unknown> => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<CompactPuzzleBankPayload>;
+      return res.json();
     })
     .then((payload) => {
       const entries = parseBankPayload(payload);
@@ -410,22 +398,6 @@ export async function loadPuzzleBank(): Promise<readonly BankPuzzleEntry[]> {
     });
 
   return inflightBank;
-}
-
-export function preloadPuzzleBank(): void {
-  if (typeof window === "undefined" || cachedBank) return;
-  void loadPuzzleBank();
-}
-
-interface LichessDailyResponse {
-  game?: { pgn?: string };
-  puzzle?: {
-    id?: string;
-    rating?: number;
-    initialPly?: number;
-    solution?: string[];
-    themes?: string[];
-  };
 }
 
 function mapLichessThemesToPrimary(
@@ -458,25 +430,35 @@ function mapLichessThemesToPrimary(
   if (s.has("endgame")) themes.push("Endgame");
   if (themes.length === 0) themes.push("Winning Capture");
 
-  const motif =
-    Object.keys(MOTIF_TITLES).find((tag) => s.has(tag)) ?? "";
+  const motif = Object.keys(MOTIF_TITLES).find((tag) => s.has(tag)) ?? "";
 
   return { theme: themes[0], themes, motif };
 }
 
-export function parseLichessDailyPayload(
-  data: LichessDailyResponse,
-): TacticalPuzzle | null {
+export function parseLichessDailyPayload(data: unknown): TacticalPuzzle | null {
   try {
-    const pgn = data.game?.pgn?.trim();
+    if (!isRecord(data) || !isRecord(data.game) || !isRecord(data.puzzle)) {
+      return null;
+    }
+    const pgn = typeof data.game.pgn === "string" ? data.game.pgn.trim() : "";
     const pz = data.puzzle;
-    if (!pgn || !pz?.id || !Array.isArray(pz.solution) || pz.solution.length === 0) {
+    const pzId = typeof pz.id === "string" ? pz.id : "";
+    const rawSolution = Array.isArray(pz.solution)
+      ? pz.solution.filter((s): s is string => typeof s === "string")
+      : [];
+    if (!pgn || !pzId || rawSolution.length === 0) {
       return null;
     }
     const tokens = pgn
       .split(/\s+/)
-      .filter((t) => Boolean(t) && !/^\d+\.+$/.test(t) && !/^(\*|1-0|0-1|1\/2-1\/2)$/.test(t));
-    const initialPly = pz.initialPly ?? tokens.length - 1;
+      .filter(
+        (t) =>
+          Boolean(t) &&
+          !/^\d+\.+$/.test(t) &&
+          !/^(\*|1-0|0-1|1\/2-1\/2)$/.test(t),
+      );
+    const initialPly =
+      typeof pz.initialPly === "number" ? pz.initialPly : tokens.length - 1;
     if (initialPly < 0 || initialPly >= tokens.length) return null;
 
     const chess = new Chess();
@@ -486,12 +468,11 @@ export function parseLichessDailyPayload(
     const preFen = chess.fen();
     const setupApplied = chess.move(tokens[initialPly]);
     if (!setupApplied) return null;
+    const setupPromo = toPromotion(setupApplied.promotion);
     const setupMove: PuzzleStep = {
       from: setupApplied.from,
       to: setupApplied.to,
-      ...(setupApplied.promotion
-        ? { promotion: setupApplied.promotion as "q" | "r" | "b" | "n" }
-        : {}),
+      ...(setupPromo ? { promotion: setupPromo } : {}),
     };
     const fen = chess.fen();
     const sideToMove = chess.turn() === "b" ? "Black" : "White";
@@ -499,7 +480,7 @@ export function parseLichessDailyPayload(
 
     const solution: PuzzleStep[] = [];
     const sanLine: string[] = [];
-    for (const uci of pz.solution) {
+    for (const uci of rawSolution) {
       const step = parseUciStep(uci);
       if (!step) return null;
       const applied = chess.move(step);
@@ -510,15 +491,19 @@ export function parseLichessDailyPayload(
 
     const endsInCheckmate = chess.isCheckmate();
     const playerMoves = Math.ceil(solution.length / 2);
+    const rawThemes = Array.isArray(pz.themes)
+      ? pz.themes.filter((t): t is string => typeof t === "string")
+      : [];
     const { theme, themes, motif } = mapLichessThemesToPrimary(
-      pz.themes ?? [],
+      rawThemes,
       playerMoves,
       endsInCheckmate,
     );
     const firstHint = getStepHint(fen, solution[0]);
+    const rating = typeof pz.rating === "number" ? pz.rating : 1500;
 
     return {
-      id: `daily-lc-${pz.id}`,
+      id: `daily-lc-${pzId}`,
       title: titleForEntry(
         theme,
         motif,
@@ -528,7 +513,7 @@ export function parseLichessDailyPayload(
       ),
       theme,
       themes,
-      rating: Math.round(pz.rating ?? 1500),
+      rating: Math.round(rating),
       fen,
       preFen,
       setupMove,
@@ -552,7 +537,6 @@ export async function loadDailyPuzzle(
   const cached = cachedDailyByDay.get(day);
   if (cached) return cached;
 
-  // Try live Lichess Daily Puzzle first (fresh worldwide daily challenge!)
   if (typeof window !== "undefined") {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 3200);
@@ -562,22 +546,17 @@ export async function loadDailyPuzzle(
         signal: controller.signal,
       });
       if (res.ok) {
-        const parsed = parseLichessDailyPayload(
-          (await res.json()) as LichessDailyResponse,
-        );
+        const parsed = parseLichessDailyPayload(await res.json());
         if (parsed) {
           cachedDailyByDay.set(day, parsed);
           return parsed;
         }
       }
-    } catch {
-      // Offline or rate-limited: seamlessly fall back to local CC0 bank below.
-    } finally {
+    } catch {} finally {
       window.clearTimeout(timeout);
     }
   }
 
-  // Deterministic offline fallback from our 2,500+ real-game CC0 bank
   const entry = pickDailyBankEntry(bankEntries, day);
   if (!entry) return null;
   const hydrated = hydrateBankEntry(entry);

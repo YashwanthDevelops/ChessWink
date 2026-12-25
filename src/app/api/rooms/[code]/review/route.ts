@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/api";
 import { getRoomReview, saveRoomReview } from "@/lib/roomStore";
 import { corsHeaders, corsPreflight } from "@/lib/cors";
 
@@ -52,10 +53,10 @@ export async function POST(request: Request, { params }: RouteContext) {
   } catch {
     return failure(request, "Invalid request body", 400);
   }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
+  if (!isRecord(body)) {
     return failure(request, "Invalid request body", 400);
   }
-  const { matchId, version, pgn, moves } = body as Record<string, unknown>;
+  const { matchId, version, pgn, moves } = body;
   const result = saveRoomReview({
     code,
     seatToken: token,

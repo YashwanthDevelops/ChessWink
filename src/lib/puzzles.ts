@@ -10,25 +10,17 @@ export interface TacticalPuzzle {
   id: string;
   title: string;
   theme: string;
-  /** All matching tactical themes (for Chess.com-style multi-tag filtering) */
   themes?: readonly string[];
   rating: number;
-  /** Position right when it becomes the player's turn to find the tactic */
   fen: string;
-  /** Pre-blunder position before the opponent's setup move */
   preFen?: string;
-  /** Opponent's last move that sets up the puzzle (animated on load) */
   setupMove?: PuzzleStep;
-  /** SAN of the opponent's setup move (e.g. "Bxg3") */
   setupMoveSan?: string;
-  /** Solution sequence in UCI (`from`+`to`), alternating Player -> Opponent -> Player */
   solution: PuzzleStep[];
   prompt: string;
   hintText: string;
   solvedNote: string;
-  /** Optional motif tag (e.g. "backRankMate", "fork", "sacrifice") */
   motif?: string;
-  /** True for real-game Stockfish-verified puzzles (hide theme spoiler until solved in "All" mode) */
   isRealGame?: boolean;
 }
 

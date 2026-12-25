@@ -19,7 +19,6 @@ const SQUARES = [
   { r: 3, c: 3, file: "d" },
 ];
 
-/** Clean ChessWink loading shell featuring only the animated 4x4 chessboard. */
 export function ChessWinkLoading() {
   return (
     <div className={styles.screen} aria-busy="true" aria-label="Loading ChessWink">
@@ -46,7 +45,6 @@ export function ChessWinkLoading() {
           <span className={`${styles.highlight} ${styles.hlBishop}`} />
           <span className={`${styles.highlight} ${styles.hlRook}`} />
 
-          {/* White Knight: b1 -> c3 */}
           <svg
             className={`${styles.piece} ${styles.knight}`}
             viewBox="0 0 48 48"
@@ -69,7 +67,6 @@ export function ChessWinkLoading() {
             </g>
           </svg>
 
-          {/* Black Bishop: a4 -> c2 */}
           <svg
             className={`${styles.piece} ${styles.bishop}`}
             viewBox="0 0 48 48"
@@ -97,7 +94,6 @@ export function ChessWinkLoading() {
             </g>
           </svg>
 
-          {/* White Rook: d1 -> d3 */}
           <svg
             className={`${styles.piece} ${styles.rook}`}
             viewBox="0 0 48 48"

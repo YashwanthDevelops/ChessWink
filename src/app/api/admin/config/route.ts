@@ -1,4 +1,5 @@
 import { isAdminRequest } from "@/lib/adminAuth";
+import { readJsonObject } from "@/lib/api";
 import {
   adminPruneStaleWaitingRooms,
   adminVacuumDatabase,
@@ -23,11 +24,8 @@ export async function POST(req: Request) {
     );
   }
 
-  const body = (await req.json().catch(() => null)) as Record<
-    string,
-    unknown
-  > | null;
-  if (!body || typeof body !== "object") {
+  const body = await readJsonObject(req);
+  if (!body) {
     return Response.json(
       { error: "Invalid request" },
       { status: 400, headers: NO_STORE },
@@ -38,9 +36,8 @@ export async function POST(req: Request) {
 
   if (action === "setAnnouncement") {
     const text = typeof body.text === "string" ? body.text : "";
-    const tone = (
-      body.tone === "warning" || body.tone === "info" ? body.tone : "emerald"
-    ) as AnnouncementTone;
+    const tone: AnnouncementTone =
+      body.tone === "warning" || body.tone === "info" ? body.tone : "emerald";
     const announcement = setGlobalAnnouncement(text, tone);
     return Response.json({ announcement }, { headers: NO_STORE });
   }

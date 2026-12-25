@@ -1,4 +1,5 @@
 import { isAdminRequest } from "@/lib/adminAuth";
+import { readJsonObject } from "@/lib/api";
 import {
   adminGetDatabaseStats,
   adminPurgeFinishedRooms,
@@ -69,10 +70,7 @@ export async function POST(req: Request) {
       { status: 401, headers: NO_STORE },
     );
   }
-  const body = (await req.json().catch(() => null)) as Record<
-    string,
-    unknown
-  > | null;
+  const body = await readJsonObject(req);
   if (body?.action === "purgeFinished") {
     const purged = adminPurgeFinishedRooms();
     recordAdminEvent("admin", `Purged ${purged} finished room(s)`);

@@ -1,4 +1,5 @@
 import { isAdminRequest } from "@/lib/adminAuth";
+import { readJsonObject } from "@/lib/api";
 import {
   adminAddClockTime,
   adminClearRoomChat,
@@ -42,10 +43,7 @@ export async function POST(req: Request, { params }: RouteContext) {
   }
   const { code } = await params;
   const upper = code.toUpperCase();
-  const body = (await req.json().catch(() => null)) as Record<
-    string,
-    unknown
-  > | null;
+  const body = await readJsonObject(req);
 
   if (body?.action === "close") {
     const ok = adminForceCloseRoom(upper);

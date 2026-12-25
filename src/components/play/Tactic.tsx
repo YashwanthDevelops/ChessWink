@@ -65,7 +65,6 @@ function selectFreshPuzzle(params: {
   } = params;
 
   if (entries.length > 0) {
-    // Try up to 4 hydrated candidates in case an entry ever fails validation
     const tried = new Set<string>(excludeIds);
     for (let attempt = 0; attempt < 4; attempt++) {
       const entry = pickBankEntry({
@@ -162,7 +161,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
   } | null>(null);
   const feedbackSeqRef = useRef(1);
 
-  // Puzzle Rush state (3 minutes, 3 lives, escalating difficulty)
   const [rushActive, setRushActive] = useState(false);
   const [rushScore, setRushScore] = useState(0);
   const [rushLives, setRushLives] = useState(3);
@@ -191,16 +189,23 @@ export function Tactic({ home = false }: { home?: boolean }) {
 
   useEffect(() => () => clearAllTimers(), [clearAllTimers]);
 
-  // Animate opponent's setup blunder move on initial puzzle mount
+  const setupContextRef = useRef({ puzzle, mode, reducedMotion });
+  setupContextRef.current = { puzzle, mode, reducedMotion };
+
   useEffect(() => {
-    seenRef.current.add(puzzle.id);
-    if (mode !== "daily") markPuzzleSeen(puzzle.id);
-    if (!puzzle.preFen || !puzzle.setupMove || reducedMotion) return;
+    const {
+      puzzle: currentPuzzle,
+      mode: currentMode,
+      reducedMotion: isReduced,
+    } = setupContextRef.current;
+    seenRef.current.add(currentPuzzle.id);
+    if (currentMode !== "daily") markPuzzleSeen(currentPuzzle.id);
+    if (!currentPuzzle.preFen || !currentPuzzle.setupMove || isReduced) return;
     setSettingUp(true);
-    setFen(puzzle.preFen);
+    setFen(currentPuzzle.preFen);
     setLastPlayed(null);
-    const setupMove = puzzle.setupMove;
-    const targetFen = puzzle.fen;
+    const setupMove = currentPuzzle.setupMove;
+    const targetFen = currentPuzzle.fen;
     setupTimer.current = window.setTimeout(() => {
       setupTimer.current = undefined;
       setFen(targetFen);
@@ -211,9 +216,7 @@ export function Tactic({ home = false }: { home?: boolean }) {
       clearTimeout(setupTimer.current);
       setupTimer.current = undefined;
     };
-    // Run only when a fresh puzzle instance loads (keyed by attempt + puzzle.id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [puzzle.id, attempt]);
+  }, [puzzle.id, attempt, markPuzzleSeen]);
 
   const loadPuzzle = useCallback(
     (next: TacticalPuzzle, options?: { trackSeen?: boolean }) => {
@@ -278,9 +281,11 @@ export function Tactic({ home = false }: { home?: boolean }) {
     }
   }, [clearAllTimers, loadPuzzle]);
 
-  // Ensure the 2,200+ real-game CC0 bank is loaded; if initial mount used fallback
-  // before the bank arrived and the player hasn't moved yet, upgrade seamlessly!
+  const initializedRef = useRef(false);
+
   useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
     let active = true;
     const params =
       !home && typeof window !== "undefined"
@@ -303,7 +308,8 @@ export function Tactic({ home = false }: { home?: boolean }) {
     void loadPuzzleBank().then((entries) => {
       if (!active || entries.length === 0) return;
       setBankCount(entries.length);
-      if (!interactedRef.current && !puzzle.isRealGame) {
+      const currentPuzzle = setupContextRef.current.puzzle;
+      if (!interactedRef.current && !currentPuzzle.isRealGame) {
         const state = useDesignStore.getState();
         const exclude = new Set<string>([
           ...seenRef.current,
@@ -316,7 +322,7 @@ export function Tactic({ home = false }: { home?: boolean }) {
           theme: "All",
           excludeIds: exclude,
           seenOrder: state.seenPuzzleIds ?? [],
-          currentId: puzzle.id,
+          currentId: currentPuzzle.id,
         });
         loadPuzzle(fresh);
       }
@@ -324,9 +330,7 @@ export function Tactic({ home = false }: { home?: boolean }) {
     return () => {
       active = false;
     };
-    // Run once on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [home, openDaily, loadPuzzle]);
 
   const finishRush = useCallback(
     (score: number) => {
@@ -345,7 +349,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
     [clearAllTimers, recordRushScore],
   );
 
-  // Start the clock once a meaningful portion of the Rush board is visible.
   useEffect(() => {
     if (mode !== "rush" || !rushActive || rushStarted) return;
     const board = boardFrameRef.current;
@@ -366,7 +369,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
     return () => observer.disconnect();
   }, [mode, rushActive, rushStarted]);
 
-  // Derive remaining time from a monotonic deadline so delayed ticks cannot extend Rush.
   useEffect(() => {
     if (mode !== "rush" || !rushActive || !rushStarted || rushOver) return;
     const tick = () => {
@@ -384,9 +386,7 @@ export function Tactic({ home = false }: { home?: boolean }) {
     return () => window.clearInterval(id);
   }, [finishRush, mode, rushActive, rushOver, rushStarted]);
 
-  const sideToMove = (puzzle.fen.split(" ")[1] === "b" ? "b" : "w") as
-    | "w"
-    | "b";
+  const sideToMove: "w" | "b" = puzzle.fen.split(" ")[1] === "b" ? "b" : "w";
   const done = step === puzzle.solution.length;
   const totalPlayerMoves = Math.ceil(puzzle.solution.length / 2);
   const currentPlayerMoveNum = Math.min(
@@ -648,7 +648,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
         const nextScore = rushScore + 1;
         rushScoreRef.current = nextScore;
         setRushScore(nextScore);
-        // Auto-advance immediately to escalating rating in Puzzle Rush!
         timer.current = window.setTimeout(() => {
           timer.current = undefined;
           const deadline = rushDeadline.current;
@@ -671,7 +670,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
       return;
     }
 
-    // Correct intermediate move in a multi-move combination!
     soundEngine.play(m.captured ? "capture" : "move");
     setFeedbackBadge({
       square: m.to,
@@ -728,7 +726,6 @@ export function Tactic({ home = false }: { home?: boolean }) {
         : "White replying…";
   const opponentLabel = sideToMove === "w" ? "Black" : "White";
 
-  // Chess.com behavior: don't spoil the tactical motif before solving in "All" mode
   const hideThemeSpoiler =
     Boolean(puzzle.isRealGame) &&
     theme === "All" &&

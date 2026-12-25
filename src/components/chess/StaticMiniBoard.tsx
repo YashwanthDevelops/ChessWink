@@ -1,11 +1,7 @@
 "use client";
 import { Chess } from "chess.js";
-import { ChessPiece, type PieceCode } from "@/components/chess/ChessPiece";
+import { ChessPiece, toPieceCode } from "@/components/chess/ChessPiece";
 
-/**
- * Ultra-lightweight static mini-board for game history thumbnails.
- * Zero Motion subscriptions, zero pointer listeners, zero state hooks.
- */
 export function StaticMiniBoard({
   fen,
   orientation = "w",
@@ -32,9 +28,7 @@ export function StaticMiniBoard({
         const c = orientation === "w" ? vc : 7 - vc;
         const isLight = (vr + vc) % 2 === 0;
         const cell = grid[r][c];
-        const code = cell
-          ? (`${cell.color}${cell.type.toUpperCase()}` as PieceCode)
-          : null;
+        const code = cell ? toPieceCode(cell.color, cell.type) : null;
 
         return (
           <div

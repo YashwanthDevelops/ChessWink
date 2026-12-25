@@ -5,11 +5,9 @@ import { Clock } from "@phosphor-icons/react";
 import { cn } from "@/lib/cn";
 import { useEffectiveReducedMotion } from "@/components/providers/ThemeProvider";
 
-export interface ClockPillProps {
-  /** Remaining time in milliseconds */
+interface ClockPillProps {
   timeMs: number;
   active: boolean;
-  /** Increment pulse indicator (change counter to re-trigger animation) */
   incrementSec?: number;
   incrementPulseKey?: number;
   className?: string;
@@ -65,7 +63,6 @@ export function ClockPill({
         <span>{formatted}</span>
       </div>
 
-      {/* Increment +2s micro-pop */}
       <AnimatePresence>
         {incrementSec > 0 && incrementPulseKey > 0 && (
           <motion.span

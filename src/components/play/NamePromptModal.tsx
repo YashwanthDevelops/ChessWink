@@ -9,19 +9,11 @@ import styles from "./NamePromptModal.module.css";
 
 const PLACEHOLDER_NAMES = /^(guest|player\s*1|friend)$/i;
 
-/**
- * Returns true when the stored display name is empty or a generic placeholder
- * so the player should be prompted for a real name before starting/joining.
- */
 export function isPlaceholderDisplayName(name: string | null | undefined): boolean {
   const trimmed = (name ?? "").trim();
   return !trimmed || PLACEHOLDER_NAMES.test(trimmed);
 }
 
-/**
- * Waits for Zustand's persist middleware to rehydrate from localStorage so
- * returning players who already set a name never see a flash of the prompt.
- */
 export function useStoreHydrated(): boolean {
   const [hydrated, setHydrated] = React.useState(() =>
     typeof window !== "undefined" ? useDesignStore.persist.hasHydrated() : false,

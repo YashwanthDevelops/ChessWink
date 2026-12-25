@@ -11,7 +11,7 @@ import {
 import { TempoBoard, type BoardArrow } from "@/components/chess/TempoBoard";
 import { ENDGAME_DRILLS } from "@/lib/endgames";
 import { BOT_ROSTER } from "@/lib/tokens";
-import { engineJob } from "@/engine/client";
+import { requestBotMove, requestHint as runHint } from "@/engine/client";
 import { soundEngine } from "@/lib/sound";
 import { useDesignStore } from "@/store/useDesignStore";
 
@@ -137,7 +137,6 @@ export function EndgameDrills() {
     [drill.fen, drill.id, historyUci, completeEndgame],
   );
 
-  // Stockfish 19 defends Black live!
   useEffect(() => {
     if (
       status !== "playing" ||
@@ -151,11 +150,7 @@ export function EndgameDrills() {
     };
     let cancel: (() => void) | undefined;
     const timer = window.setTimeout(() => {
-      cancel = engineJob<{
-        from: Square;
-        to: Square;
-        promotion?: "q" | "r" | "b" | "n";
-      }>(
+      cancel = requestBotMove(
         { type: "stockfish-bot", fen, bot: defender },
         (m) => {
           if (m) applyMove(m.from, m.to, m.promotion);
@@ -177,8 +172,8 @@ export function EndgameDrills() {
     hintCancel.current?.();
     setEngineFailure(null);
     setAskingHint(true);
-    hintCancel.current = engineJob<BoardArrow>(
-      { type: "hint", fen },
+    hintCancel.current = runHint(
+      fen,
       (mv) => {
         if (requestId !== hintRequest.current || requestedFen !== fen) return;
         hintCancel.current = null;

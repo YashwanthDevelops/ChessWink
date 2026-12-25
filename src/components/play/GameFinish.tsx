@@ -18,12 +18,11 @@ import type { BotProfile } from "@/lib/tokens";
 import { useDesignStore, type SavedGameRecord } from "@/store/useDesignStore";
 import styles from "./GameFinish.module.css";
 
-export interface FinishPlayerInfo {
+interface FinishPlayerInfo {
   name: string;
   bot?: BotProfile;
 }
 
-// Rewind the display only. The recorded position and the clocks stay final.
 export function useMateReplay(game: SavedGameRecord | null) {
   const [replay, setReplay] = useState<{ id: string; fen: string } | null>(
     null,
@@ -40,9 +39,7 @@ export function useMateReplay(game: SavedGameRecord | null) {
       const board = new Chess();
       board.loadPgn(game.pgn);
       if (board.undo()) setReplay({ id: game.id, fen: board.fen() });
-    } catch {
-      // ignore malformed PGN
-    }
+    } catch {}
   }
   return { before, replayMate };
 }
@@ -149,7 +146,6 @@ export function GameFinish({
 
   return (
     <>
-      {/* Chess.com-style Centered Post-Game Modal */}
       <AnimatePresence>
         {showModal && (
           <motion.div
@@ -315,7 +311,6 @@ export function GameFinish({
         )}
       </AnimatePresence>
 
-      {/* Companion side/bottom panel (remains accessible if modal is closed) */}
       <aside className={`match-panel ${styles.finish}`} aria-live="polite">
         {(ready || reduced) && (
           <div className={reduced ? undefined : styles.reveal}>

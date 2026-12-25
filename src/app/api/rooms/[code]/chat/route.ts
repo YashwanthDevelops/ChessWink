@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/api";
 import { getRoomChat, postRoomChat } from "@/lib/roomStore";
 import { corsHeaders, corsPreflight } from "@/lib/cors";
 
@@ -53,9 +54,9 @@ export async function POST(request: Request, { params }: RouteContext) {
   } catch {
     return failure(request, "Invalid request body", 400);
   }
-  if (!body || typeof body !== "object" || Array.isArray(body))
+  if (!isRecord(body))
     return failure(request, "Invalid request body", 400);
-  const { matchId, clientId, text } = body as Record<string, unknown>;
+  const { matchId, clientId, text } = body;
   return response(
     request,
     postRoomChat({ code, seatToken: token, matchId, clientId, text }),

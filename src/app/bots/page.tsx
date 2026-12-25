@@ -33,8 +33,10 @@ export default function Bots() {
                 aria-pressed={tier === t}
                 onClick={() => {
                   filter(t);
-                  if (t !== "All" && bot.tier !== t)
-                    select(BOT_ROSTER.find((b) => b.tier === t)!);
+                  if (t !== "All" && bot.tier !== t) {
+                    const next = BOT_ROSTER.find((b) => b.tier === t);
+                    if (next) select(next);
+                  }
                 }}
               >
                 {t}

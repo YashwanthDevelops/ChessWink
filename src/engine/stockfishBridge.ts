@@ -1,6 +1,7 @@
 "use client";
 import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
 import type { BotProfile, MoveClassification } from "@/lib/tokens";
+import { isSquare, toPromotion, type PromotionPiece } from "@/lib/game";
 import {
   buildFullReview,
   cpToWinPercent,
@@ -12,15 +13,10 @@ import {
 import { getBookMoves, pickBookMove } from "./openingBook";
 import { getEngineStatus, updateEngineStatus } from "./engineStatus";
 
-/**
- * Fixed single-threaded depth & hash used for canonical game reviews so
- * desktop (multi-threaded) and mobile/Capacitor (single-threaded) players
- * compute the exact same Stockfish 19 evaluations and accuracy for a game.
- */
 export const REVIEW_DEPTH = 10;
 const REVIEW_HASH_MB = 16;
 
-export interface UciLine {
+interface UciLine {
   multipv: number;
   depth: number;
   uci: string;
@@ -41,7 +37,7 @@ interface PositionEval {
   best: {
     from: Square;
     to: Square;
-    promotion?: "q" | "r" | "b" | "n";
+    promotion?: PromotionPiece;
     san: string;
     pvSan: string[];
     scoreSideCp: number;
@@ -69,15 +65,15 @@ function parseUciMove(
 ): {
   from: Square;
   to: Square;
-  promotion?: "q" | "r" | "b" | "n";
+  promotion?: PromotionPiece;
   san: string;
   move: Move;
 } | null {
   if (!uci || uci === "(none)" || uci.length < 4) return null;
-  const from = uci.slice(0, 2) as Square;
-  const to = uci.slice(2, 4) as Square;
-  const promotion =
-    uci.length >= 5 ? (uci[4] as "q" | "r" | "b" | "n") : undefined;
+  const from = uci.slice(0, 2);
+  const to = uci.slice(2, 4);
+  if (!isSquare(from) || !isSquare(to)) return null;
+  const promotion = uci.length >= 5 ? toPromotion(uci[4]) : undefined;
   const copy = new Chess(chess.fen());
   try {
     const move = copy.move({ from, to, promotion });
@@ -86,11 +82,6 @@ function parseUciMove(
   } catch {
     return null;
   }
-}
-
-function mateToCp(mate: number): number {
-  if (mate > 0) return Math.max(8500, 10000 - mate * 10);
-  return Math.min(-8500, -10000 - mate * 10);
 }
 
 class StockfishEngine {
@@ -124,9 +115,7 @@ class StockfishEngine {
     if (this.worker) {
       try {
         this.worker.terminate();
-      } catch {
-        // ignore
-      }
+      } catch {}
       this.worker = null;
     }
     this.readyPromise = null;
@@ -171,7 +160,7 @@ class StockfishEngine {
         updateEngineStatus({
           stockfish: "loading",
           stockfishThreads: this.threads,
-          stockfishLabel: `Loading Stockfish 19…`,
+          stockfishLabel: "Loading Stockfish 19…",
         });
       }
 
@@ -259,10 +248,6 @@ class StockfishEngine {
       }
     });
     return this.readyPromise;
-  }
-
-  isMultiThreaded(): boolean {
-    return this.multiThreaded;
   }
 
   private enqueue<T>(
@@ -394,7 +379,6 @@ class StockfishEngine {
             (a, b) => a.multipv - b.multipv,
           );
           if (timedOut) {
-            // Reset worker so any late bestmove cannot resolve the next queued search.
             this.resetWorker();
           }
           if (
@@ -458,12 +442,19 @@ class StockfishEngine {
               return;
             }
 
+            const scoreSideCp =
+              kind === "mate"
+                ? val > 0
+                  ? Math.max(8500, 10000 - val * 10)
+                  : Math.min(-8500, -10000 - val * 10)
+                : val;
+
             byPv.set(multipv, {
               multipv,
               depth,
               uci: pvUci[0],
               pvUci,
-              scoreSideCp: kind === "mate" ? mateToCp(val) : val,
+              scoreSideCp,
               mateIn: kind === "mate" ? val : null,
               bound,
             });
@@ -493,13 +484,6 @@ function getEngine(): StockfishEngine {
 }
 
 let reviewSingleton: StockfishEngine | null = null;
-function getReviewEngine(): StockfishEngine {
-  return (reviewSingleton ??= new StockfishEngine({
-    forceSingleThread: true,
-    hashMb: REVIEW_HASH_MB,
-    reportStatus: false,
-  }));
-}
 
 const evalCache = new Map<string, PositionEval>();
 const MAX_EVAL_CACHE = 800;
@@ -512,18 +496,13 @@ function cachePositionEval(key: string, value: PositionEval) {
   evalCache.set(key, value);
 }
 
-/**
- * Calibrated ELO bot move powered by opening book + Stockfish 19 WASM.
- * Used for 2000+ Master bots (realistic 800–1100ms UCI_LimitStrength) and as
- * backup if Maia 3 fails to initialize.
- */
 export async function stockfishPickBotMove(
   fen: string,
   bot: BotProfile,
 ): Promise<{
   from: Square;
   to: Square;
-  promotion?: "q" | "r" | "b" | "n";
+  promotion?: PromotionPiece;
 } | null> {
   const chess = new Chess(fen);
   const legal = chess.moves({ verbose: true });
@@ -532,7 +511,7 @@ export async function stockfishPickBotMove(
     return {
       from: legal[0].from,
       to: legal[0].to,
-      promotion: legal[0].promotion as "q" | "r" | "b" | "n" | undefined,
+      promotion: toPromotion(legal[0].promotion),
     };
   }
 
@@ -586,7 +565,7 @@ export async function stockfishPickBotMove(
     return {
       from: chosen.from,
       to: chosen.to,
-      promotion: chosen.promotion as "q" | "r" | "b" | "n" | undefined,
+      promotion: toPromotion(chosen.promotion),
     };
   }
 
@@ -672,9 +651,6 @@ export async function stockfishPickBotMove(
   return { from: picked.from, to: picked.to, promotion: picked.promotion };
 }
 
-/**
- * Full-strength Stockfish 19 hint move (depth 14–16).
- */
 export async function stockfishHint(fen: string): Promise<{
   from: Square;
   to: Square;
@@ -712,7 +688,6 @@ async function evaluatePosition(
   fen: string,
   depth: number,
 ): Promise<PositionEval> {
-  // Include fixed depth and full FEN (half-move clock matters for 50-move draws).
   const key = `d${depth}:${fen}`;
   const cached = evalCache.get(key);
   if (cached) return cached;
@@ -740,7 +715,11 @@ async function evaluatePosition(
   }
 
   const legalCount = chess.moves().length;
-  const engine = getReviewEngine();
+  const engine = (reviewSingleton ??= new StockfishEngine({
+    forceSingleThread: true,
+    hashMb: REVIEW_HASH_MB,
+    reportStatus: false,
+  }));
   const res = await engine.search({
     fen,
     multiPv: Math.min(2, legalCount),
@@ -765,7 +744,6 @@ async function evaluatePosition(
       ? parseUciMove(chess, line2.uci)
       : null;
 
-  // Convert multi-move UCI PV into SAN sequence (up to 4 plies) for "Show best line"
   const pvSan: string[] = [];
   if (line1?.pvUci?.length) {
     const pvChess = new Chess(fen);
@@ -785,18 +763,16 @@ async function evaluatePosition(
   const evalWhiteCp = line1.scoreSideCp * sideSign;
   const result: PositionEval = {
     evalWhiteCp,
-    mateSide: line1?.mateIn ?? null,
-    best: bestParsed
-      ? {
-          from: bestParsed.from,
-          to: bestParsed.to,
-          promotion: bestParsed.promotion,
-          san: bestParsed.san,
-          pvSan: pvSan.length ? pvSan : [bestParsed.san],
-          scoreSideCp: line1?.scoreSideCp ?? 0,
-          mateIn: line1?.mateIn ?? null,
-        }
-      : null,
+    mateSide: line1.mateIn,
+    best: {
+      from: bestParsed.from,
+      to: bestParsed.to,
+      promotion: bestParsed.promotion,
+      san: bestParsed.san,
+      pvSan: pvSan.length ? pvSan : [bestParsed.san],
+      scoreSideCp: line1.scoreSideCp,
+      mateIn: line1.mateIn,
+    },
     second: secondParsed
       ? {
           san: secondParsed.san,
@@ -809,7 +785,6 @@ async function evaluatePosition(
   return result;
 }
 
-// Compare both lines from the same search, in the mover's perspective.
 export function isCloseAlternative(
   best: { scoreSideCp: number; mateIn: number | null },
   second: { scoreSideCp: number; mateIn: number | null },
@@ -843,9 +818,6 @@ function isTacticalSacrifice(
   return replies.some((r) => r.to === played.to && Boolean(r.captured));
 }
 
-/**
- * Deeper Stockfish 19 Game Review (depth 12–15 when multi-threaded).
- */
 export async function stockfishAnalyzePgn(
   pgn: string,
   previous: AnalyzedMove[] = [],

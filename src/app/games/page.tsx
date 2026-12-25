@@ -114,9 +114,7 @@ function History() {
                 if (!g.fen && g.pgn) {
                   try {
                     chess.loadPgn(g.pgn);
-                  } catch {
-                    // fallback to starting position if stored PGN is malformed
-                  }
+                  } catch {}
                 }
                 return (
                   <Link

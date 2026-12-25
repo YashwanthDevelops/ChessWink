@@ -2,24 +2,44 @@
 import * as React from "react";
 import { useDesignStore } from "@/store/useDesignStore";
 
-export type PieceColor = "w" | "b";
-export type PieceType = "k" | "q" | "r" | "b" | "n" | "p";
+type PieceColor = "w" | "b";
+type PieceType = "k" | "q" | "r" | "b" | "n" | "p";
 export type PieceCode = `${PieceColor}${Uppercase<PieceType>}`;
 
-export interface ChessPieceProps {
+const PIECE_CODE_MAP: Record<PieceColor, Record<PieceType, PieceCode>> = {
+  w: { k: "wK", q: "wQ", r: "wR", b: "wB", n: "wN", p: "wP" },
+  b: { k: "bK", q: "bQ", r: "bR", b: "bB", n: "bN", p: "bP" },
+};
+
+const PIECE_TYPE_MAP: Record<PieceCode, PieceType> = {
+  wK: "k",
+  wQ: "q",
+  wR: "r",
+  wB: "b",
+  wN: "n",
+  wP: "p",
+  bK: "k",
+  bQ: "q",
+  bR: "r",
+  bB: "b",
+  bN: "n",
+  bP: "p",
+};
+
+export function toPieceCode(color: PieceColor, type: PieceType): PieceCode {
+  return PIECE_CODE_MAP[color][type];
+}
+
+interface ChessPieceProps {
   piece: PieceCode;
   variant?: "Modern" | "Classic" | "Bold" | "Minimal";
   className?: string;
 }
 
-/**
- * Bold, chunky Neo-Staunton vector pieces sized for Take Take Take mobile & desktop clarity.
- * Tight viewBox (4.5 4.5 36 36) + bold 2.0 stroke ensures crisp ~88% square fill.
- */
 export function ChessPiece({ piece, className, variant }: ChessPieceProps) {
   const set = useDesignStore((s) => variant ?? s.pieceSet);
   const isWhite = piece[0] === "w";
-  const type = piece[1].toLowerCase() as PieceType;
+  const type = PIECE_TYPE_MAP[piece];
 
   const fill = isWhite ? "var(--piece-white-fill)" : "var(--piece-black-fill)";
   const stroke = isWhite

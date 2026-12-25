@@ -1,4 +1,5 @@
 import { Chess, type Square } from "chess.js";
+import { isSquare } from "./game";
 import { TACTICAL_PUZZLES, type TacticalPuzzle } from "./puzzles";
 
 const FILES = "abcdefgh";
@@ -27,54 +28,39 @@ export function acceptsPuzzleMove(
 }
 
 function flipSquareColor(sq: Square): Square {
-  const rank = Number.parseInt(sq[1], 10);
-  return `${sq[0]}${9 - rank}` as Square;
+  const flipped = `${sq[0]}${9 - Number.parseInt(sq[1], 10)}`;
+  return isSquare(flipped) ? flipped : sq;
 }
 
 function mirrorSquareFile(sq: Square): Square {
-  const idx = FILES.indexOf(sq[0]);
-  return `${FILES[7 - idx]}${sq[1]}` as Square;
-}
-
-function swapCase(ch: string): string {
-  const lower = ch.toLowerCase();
-  return ch === lower ? ch.toUpperCase() : lower;
+  const mirrored = `${FILES[7 - FILES.indexOf(sq[0])]}${sq[1]}`;
+  return isSquare(mirrored) ? mirrored : sq;
 }
 
 function flipFenColor(fen: string): string {
-  const [board, turn, castling, ep, half, full] = fen.split(" ");
+  const [board, turn, , ep, half, full] = fen.split(" ");
   const flippedBoard = board
     .split("/")
     .reverse()
-    .map((rank) => rank.replace(/[a-zA-Z]/g, swapCase))
+    .map((rank) =>
+      rank.replace(/[a-zA-Z]/g, (ch) =>
+        ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase(),
+      ),
+    )
     .join("/");
   const nextTurn = turn === "w" ? "b" : "w";
-  const nextEp = ep && ep !== "-" ? flipSquareColor(ep as Square) : "-";
-  return [
-    flippedBoard,
-    nextTurn,
-    castling === "-" ? "-" : "-",
-    nextEp,
-    half,
-    full,
-  ].join(" ");
+  const nextEp = isSquare(ep) ? flipSquareColor(ep) : "-";
+  return [flippedBoard, nextTurn, "-", nextEp, half, full].join(" ");
 }
 
 function mirrorFenFiles(fen: string): string {
-  const [board, turn, castling, ep, half, full] = fen.split(" ");
+  const [board, turn, , ep, half, full] = fen.split(" ");
   const mirroredBoard = board
     .split("/")
     .map((rank) => [...rank].reverse().join(""))
     .join("/");
-  const nextEp = ep && ep !== "-" ? mirrorSquareFile(ep as Square) : "-";
-  return [
-    mirroredBoard,
-    turn,
-    castling === "-" ? "-" : "-",
-    nextEp,
-    half,
-    full,
-  ].join(" ");
+  const nextEp = isSquare(ep) ? mirrorSquareFile(ep) : "-";
+  return [mirroredBoard, turn, "-", nextEp, half, full].join(" ");
 }
 
 function validateVariant(
@@ -152,11 +138,6 @@ function generatedText(
   };
 }
 
-/**
- * Generates an expanded, 100% legal dynamic puzzle pool (~110+ distinct tactics)
- * by applying color-inversion and horizontal-mirror symmetries to non-castling
- * tactical positions so users play both White and Black perspectives with fresh boards.
- */
 function buildDynamicPool(): TacticalPuzzle[] {
   const pool: TacticalPuzzle[] = TACTICAL_PUZZLES.map((puzzle) => ({
     ...puzzle,
@@ -164,75 +145,61 @@ function buildDynamicPool(): TacticalPuzzle[] {
   }));
 
   for (const base of TACTICAL_PUZZLES) {
-    const hasCastling = base.fen.split(" ")[2] !== "-";
+    if (base.fen.split(" ")[2] !== "-") continue;
 
-    // 1. Color-inverted variant (Black to move!)
-    if (!hasCastling) {
-      const invFen = flipFenColor(base.fen);
-      const invSol = base.solution.map((m) => ({
-        from: flipSquareColor(m.from),
-        to: flipSquareColor(m.to),
-        promotion: m.promotion,
-      }));
-      if (validateVariant(invFen, invSol, base.theme)) {
-        pool.push({
-          ...base,
-          id: `${base.id}-blk`,
-          fen: invFen,
-          solution: invSol,
-          rating: base.rating + 35,
-          ...generatedText(invFen, invSol, base.theme),
-        });
-      }
+    const invFen = flipFenColor(base.fen);
+    const invSol = base.solution.map((m) => ({
+      from: flipSquareColor(m.from),
+      to: flipSquareColor(m.to),
+      promotion: m.promotion,
+    }));
+    if (validateVariant(invFen, invSol, base.theme)) {
+      pool.push({
+        ...base,
+        id: `${base.id}-blk`,
+        fen: invFen,
+        solution: invSol,
+        rating: base.rating + 35,
+        ...generatedText(invFen, invSol, base.theme),
+      });
     }
 
-    // 2. Horizontally mirrored variant (White to move, opposite wing!)
-    if (!hasCastling) {
-      const mirFen = mirrorFenFiles(base.fen);
-      const mirSol = base.solution.map((m) => ({
-        from: mirrorSquareFile(m.from),
-        to: mirrorSquareFile(m.to),
-        promotion: m.promotion,
-      }));
-      if (mirFen !== base.fen && validateVariant(mirFen, mirSol, base.theme)) {
-        pool.push({
-          ...base,
-          id: `${base.id}-mir`,
-          fen: mirFen,
-          solution: mirSol,
-          rating: base.rating + 15,
-          ...generatedText(mirFen, mirSol, base.theme),
-        });
-      }
+    const mirFen = mirrorFenFiles(base.fen);
+    const mirSol = base.solution.map((m) => ({
+      from: mirrorSquareFile(m.from),
+      to: mirrorSquareFile(m.to),
+      promotion: m.promotion,
+    }));
+    if (mirFen !== base.fen && validateVariant(mirFen, mirSol, base.theme)) {
+      pool.push({
+        ...base,
+        id: `${base.id}-mir`,
+        fen: mirFen,
+        solution: mirSol,
+        rating: base.rating + 15,
+        ...generatedText(mirFen, mirSol, base.theme),
+      });
+    }
 
-      // 3. Color-inverted + mirrored (Black to move, opposite wing!)
-      const bothFen = mirrorFenFiles(flipFenColor(base.fen));
-      const bothSol = base.solution.map((m) => ({
-        from: mirrorSquareFile(flipSquareFile(m.from)),
-        to: mirrorSquareFile(flipSquareFile(m.to)),
-        promotion: m.promotion,
-      }));
-      if (
-        bothFen !== flipFenColor(base.fen) &&
-        validateVariant(bothFen, bothSol, base.theme)
-      ) {
-        pool.push({
-          ...base,
-          id: `${base.id}-bm`,
-          fen: bothFen,
-          solution: bothSol,
-          rating: base.rating + 50,
-          ...generatedText(bothFen, bothSol, base.theme),
-        });
-      }
+    const bothFen = mirrorFenFiles(invFen);
+    const bothSol = base.solution.map((m) => ({
+      from: mirrorSquareFile(flipSquareColor(m.from)),
+      to: mirrorSquareFile(flipSquareColor(m.to)),
+      promotion: m.promotion,
+    }));
+    if (bothFen !== invFen && validateVariant(bothFen, bothSol, base.theme)) {
+      pool.push({
+        ...base,
+        id: `${base.id}-bm`,
+        fen: bothFen,
+        solution: bothSol,
+        rating: base.rating + 50,
+        ...generatedText(bothFen, bothSol, base.theme),
+      });
     }
   }
 
   return pool;
-}
-
-function flipSquareFile(sq: Square): Square {
-  return flipSquareColor(sq);
 }
 
 export const DYNAMIC_PUZZLE_POOL: readonly TacticalPuzzle[] =
@@ -248,9 +215,6 @@ export function secureRandom(): number {
   return Math.random();
 }
 
-/**
- * Picks a fresh, unseen puzzle calibrated to the user's current puzzle rating and theme.
- */
 export function pickAdaptivePuzzle(params: {
   targetRating: number;
   theme: string;
@@ -292,13 +256,11 @@ export function pickAdaptivePuzzle(params: {
     pool = [...source];
   }
 
-  // Prefer puzzles within ±160 rating points of targetRating
   const near = pool.filter((p) => Math.abs(p.rating - targetRating) <= 160);
   if (near.length > 0) {
     return near[Math.min(near.length - 1, Math.floor(rng() * near.length))];
   }
 
-  // Otherwise choose among the 6 closest in rating
   const sorted = [...pool].sort(
     (a, b) =>
       Math.abs(a.rating - targetRating) - Math.abs(b.rating - targetRating),

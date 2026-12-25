@@ -26,7 +26,7 @@ const links = [
   ["/games", "Games", ClockCounterClockwise],
 ] as const;
 
-export function Brand() {
+function Brand() {
   return (
     <Link href="/" prefetch className="brand" aria-label="ChessWink home">
       <i aria-hidden="true">
@@ -161,10 +161,6 @@ function PersistentShellInner({ children }: { children: ReactNode }) {
   return <AppShell>{children}</AppShell>;
 }
 
-/**
- * Mounted once in RootLayout so sidebar & mobile dock never remount
- * across tab navigations (/, /bots, /puzzles, /friends, /games).
- */
 export function PersistentShell({ children }: { children: ReactNode }) {
   return (
     <Suspense fallback={<>{children}</>}>

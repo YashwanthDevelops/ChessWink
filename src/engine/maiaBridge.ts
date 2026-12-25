@@ -1,6 +1,7 @@
 "use client";
 import { Chess, type Square } from "chess.js";
 import type { BotProfile } from "@/lib/tokens";
+import { isSquare, toPromotion, type PromotionPiece } from "@/lib/game";
 import { pickBookMove } from "./openingBook";
 import { updateEngineStatus } from "./engineStatus";
 
@@ -91,7 +92,6 @@ async function getMaia(): Promise<MaiaInstance> {
   return maiaPromise;
 }
 
-/** Pre-warm Maia 3 in the background when entering a bot game */
 export function preloadMaia() {
   if (
     typeof window === "undefined" ||
@@ -108,14 +108,14 @@ function parseUci(
 ): {
   from: Square;
   to: Square;
-  promotion?: "q" | "r" | "b" | "n";
+  promotion?: PromotionPiece;
   san: string;
 } | null {
   if (!uci || uci.length < 4) return null;
-  const from = uci.slice(0, 2) as Square;
-  const to = uci.slice(2, 4) as Square;
-  const promotion =
-    uci.length >= 5 ? (uci[4] as "q" | "r" | "b" | "n") : undefined;
+  const from = uci.slice(0, 2);
+  const to = uci.slice(2, 4);
+  if (!isSquare(from) || !isSquare(to)) return null;
+  const promotion = uci.length >= 5 ? toPromotion(uci[4]) : undefined;
   const probe = new Chess(chess.fen());
   try {
     const m = probe.move({ from, to, promotion });
@@ -126,10 +126,6 @@ function parseUci(
   }
 }
 
-/**
- * Natural human-like think time based on position complexity and bot rating.
- * Instant on forced single moves, quick in openings, thoughtful in tactics.
- */
 export function computeHumanThinkMs(
   fen: string,
   bot: Pick<BotProfile, "elo">,
@@ -152,10 +148,6 @@ export function computeHumanThinkMs(
   return base + Math.floor(Math.random() * complexity);
 }
 
-/**
- * Predicts a genuinely human-like move using Maia 3 (Chessformer ONNX)
- * conditioned on the bot's ELO and recent board history.
- */
 export async function maiaPickBotMove(
   fen: string,
   bot: BotProfile,
@@ -163,7 +155,7 @@ export async function maiaPickBotMove(
 ): Promise<{
   from: Square;
   to: Square;
-  promotion?: "q" | "r" | "b" | "n";
+  promotion?: PromotionPiece;
 } | null> {
   const chess = new Chess(fen);
   const legal = chess.moves({ verbose: true });
@@ -172,11 +164,10 @@ export async function maiaPickBotMove(
     return {
       from: legal[0].from,
       to: legal[0].to,
-      promotion: legal[0].promotion as "q" | "r" | "b" | "n" | undefined,
+      promotion: toPromotion(legal[0].promotion),
     };
   }
 
-  // Opening book gives natural human repertoire variety on early moves
   const book = pickBookMove(fen, bot);
   if (book) {
     return { from: book.from, to: book.to, promotion: book.promotion };
@@ -213,13 +204,10 @@ export async function maiaPickBotMove(
   predictQueue = next.catch(() => {});
   const result = await next;
 
-  // Sort Maia's legal policy distribution by human move probability
   const ranked = [...result.moves.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 12);
 
-  // Beginner blunder simulation for 250–650 ELO:
-  // occasionally pick a plausible lower-probability human move from Maia's policy
   if (
     bot.elo <= 650 &&
     ranked.length > 3 &&
@@ -261,6 +249,6 @@ export async function maiaPickBotMove(
   return {
     from: legal[0].from,
     to: legal[0].to,
-    promotion: legal[0].promotion as "q" | "r" | "b" | "n" | undefined,
+    promotion: toPromotion(legal[0].promotion),
   };
 }

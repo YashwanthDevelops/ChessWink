@@ -1,5 +1,4 @@
 import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
-import type { BotProfile } from "@/lib/tokens";
 
 const PIECE_VALUES: Record<PieceSymbol, number> = {
   p: 100,
@@ -10,7 +9,6 @@ const PIECE_VALUES: Record<PieceSymbol, number> = {
   k: 20000,
 };
 
-// PeSTO-inspired piece-square tables (from White's perspective: rank 8 -> rank 1)
 const PST: Record<PieceSymbol, readonly number[]> = {
   p: [
     0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 12, 12, 22, 32, 32,
@@ -48,7 +46,12 @@ const PST: Record<PieceSymbol, readonly number[]> = {
   ],
 };
 
-/** Static evaluation in centipawns from White's perspective */
+export interface EvaluatedMove {
+  move: Move;
+  scoreSideCp: number;
+  scoreWhiteCp: number;
+}
+
 export function evaluateBoardCp(chess: Chess): number {
   if (chess.isCheckmate()) {
     return chess.turn() === "w" ? -10000 : 10000;
@@ -76,206 +79,6 @@ export function evaluateBoardCp(chess: Chess): number {
   return score;
 }
 
-function orderMoves(moves: Move[]): Move[] {
-  return moves.sort((a, b) => {
-    const scoreA =
-      (a.captured ? PIECE_VALUES[a.captured] * 10 - PIECE_VALUES[a.piece] : 0) +
-      (a.promotion ? 800 : 0) +
-      (a.san.includes("+") ? 45 : 0);
-    const scoreB =
-      (b.captured ? PIECE_VALUES[b.captured] * 10 - PIECE_VALUES[b.piece] : 0) +
-      (b.promotion ? 800 : 0) +
-      (b.san.includes("+") ? 45 : 0);
-    return scoreB - scoreA;
-  });
-}
-
-function quiescence(
-  chess: Chess,
-  alpha: number,
-  beta: number,
-  colorSign: number,
-  qDepth: number,
-  deadline: number,
-): number {
-  const inCheck = chess.inCheck();
-  if (!inCheck) {
-    const standPat = evaluateBoardCp(chess) * colorSign;
-    if (standPat >= beta) return beta;
-    if (standPat > alpha) alpha = standPat;
-  }
-  if (qDepth <= 0 || performance.now() >= deadline) {
-    return inCheck ? evaluateBoardCp(chess) * colorSign : alpha;
-  }
-
-  const allMoves = chess.moves({ verbose: true });
-  const captures = orderMoves(
-    inCheck
-      ? allMoves
-      : allMoves.filter((m) => Boolean(m.captured) || Boolean(m.promotion)),
-  );
-
-  for (const m of captures) {
-    if (performance.now() >= deadline) break;
-    chess.move(m);
-    const score = -quiescence(
-      chess,
-      -beta,
-      -alpha,
-      -colorSign,
-      qDepth - 1,
-      deadline,
-    );
-    chess.undo();
-    if (score >= beta) return beta;
-    if (score > alpha) alpha = score;
-  }
-  return alpha;
-}
-
-function negamax(
-  chess: Chess,
-  depth: number,
-  alpha: number,
-  beta: number,
-  colorSign: number,
-  deadline: number,
-): number {
-  if (chess.isGameOver()) {
-    return evaluateBoardCp(chess) * colorSign;
-  }
-  if (depth <= 0 || performance.now() > deadline) {
-    return quiescence(chess, alpha, beta, colorSign, 2, deadline);
-  }
-
-  const moves = orderMoves(chess.moves({ verbose: true }));
-  let best = -Infinity;
-
-  for (const m of moves) {
-    chess.move(m);
-    const val = -negamax(chess, depth - 1, -beta, -alpha, -colorSign, deadline);
-    chess.undo();
-    if (val > best) best = val;
-    if (val > alpha) alpha = val;
-    if (alpha >= beta) break;
-    if (performance.now() > deadline) break;
-  }
-  return best;
-}
-
-export interface EvaluatedMove {
-  move: Move;
-  /** Score in centipawns from the side-to-move's perspective */
-  scoreSideCp: number;
-  /** Score in centipawns from White's perspective */
-  scoreWhiteCp: number;
-}
-
-export function searchTopMoves(
-  fen: string,
-  depth = 2,
-  timeBudgetMs = 180,
-): EvaluatedMove[] {
-  const chess = new Chess(fen);
-  const moves = orderMoves(chess.moves({ verbose: true }));
-  if (moves.length === 0) return [];
-
-  const colorSign = chess.turn() === "w" ? 1 : -1;
-  const deadline = performance.now() + timeBudgetMs;
-  const results: EvaluatedMove[] = [];
-
-  for (const m of moves) {
-    if (results.length && performance.now() >= deadline) break;
-    chess.move(m);
-    let scoreSideCp: number;
-    if (chess.isCheckmate()) {
-      scoreSideCp = 10001;
-    } else if (chess.isDraw() || chess.isStalemate()) {
-      scoreSideCp = 0;
-    } else {
-      scoreSideCp = -negamax(
-        chess,
-        Math.max(0, depth - 1),
-        -12000,
-        12000,
-        -colorSign,
-        deadline,
-      );
-    }
-    chess.undo();
-
-    results.push({
-      move: m,
-      scoreSideCp,
-      scoreWhiteCp: scoreSideCp * colorSign,
-    });
-  }
-
-  results.sort((a, b) => b.scoreSideCp - a.scoreSideCp);
-  return results;
-}
-
-/**
- * Calibrated ELO Bot Move Selector
- * Models believable human mistakes at 250–1200 ELO and sharp tactical search up to 2250 ELO.
- */
-export function pickBotMove(fen: string, bot: BotProfile): Move | null {
-  const timeBudget = bot.depth >= 4 ? 420 : bot.depth === 3 ? 260 : 120;
-  const candidates = searchTopMoves(fen, Math.min(bot.depth, 3), timeBudget);
-  if (candidates.length === 0) return null;
-
-  // Always take mate-in-1 for Intermediate+ bots
-  if (bot.elo >= 1100 && candidates[0].scoreSideCp >= 9000) {
-    return candidates[0].move;
-  }
-
-  // Beginner blunder simulation: occasionally pick a plausible-looking non-optimal move
-  if (
-    bot.blunderRate > 0 &&
-    Math.random() < bot.blunderRate &&
-    candidates.length > 2
-  ) {
-    const poolEnd = Math.min(candidates.length, bot.elo < 500 ? 10 : 6);
-    const poolStart = Math.min(1, poolEnd - 1);
-    const idx = poolStart + Math.floor(Math.random() * (poolEnd - poolStart));
-    return candidates[idx].move;
-  }
-
-  // Apply personality + ELO noise across top candidate moves
-  const topN = candidates.slice(0, Math.min(8, candidates.length));
-  let chosen = topN[0];
-  let bestWeighted = -Infinity;
-
-  for (const cand of topN) {
-    const noise = (Math.random() * 2 - 1) * bot.noiseCp;
-    const aggressionBonus =
-      bot.aggression *
-      ((cand.move.captured ? 32 : 0) + (cand.move.san.includes("+") ? 28 : 0));
-    const weighted = cand.scoreSideCp + noise + aggressionBonus;
-    if (weighted > bestWeighted) {
-      bestWeighted = weighted;
-      chosen = cand;
-    }
-  }
-
-  return chosen.move;
-}
-
-export function getBestHintMove(
-  fen: string,
-  depth = 2,
-): { from: Square; to: Square; san: string; scoreWhiteCp: number } | null {
-  const top = searchTopMoves(fen, depth, 180);
-  if (top.length === 0) return null;
-  return {
-    from: top[0].move.from,
-    to: top[0].move.to,
-    san: top[0].move.san,
-    scoreWhiteCp: top[0].scoreWhiteCp,
-  };
-}
-
-/** Material balance & captured piece lists from FEN */
 export function computeMaterial(chess: Chess): {
   whiteCaptured: PieceSymbol[];
   blackCaptured: PieceSymbol[];
@@ -350,7 +153,6 @@ function attackersOfSquare(
   const found: PieceSymbol[] = [];
   const inBounds = (r: number, c: number) => r >= 0 && r < 8 && c >= 0 && c < 8;
 
-  // Pawn attacks (white attacks upward r-1, so white pawn attacking tr is at tr+1)
   const pawnRow = byColor === "w" ? tr + 1 : tr - 1;
   for (const dc of [-1, 1]) {
     if (inBounds(pawnRow, tc + dc)) {
@@ -359,7 +161,6 @@ function attackersOfSquare(
     }
   }
 
-  // Knight attacks
   const knightSteps = [
     [-2, -1],
     [-2, 1],
@@ -379,7 +180,6 @@ function attackersOfSquare(
     }
   }
 
-  // King attacks
   for (let dr = -1; dr <= 1; dr++) {
     for (let dc = -1; dc <= 1; dc++) {
       if (dr === 0 && dc === 0) continue;
@@ -393,7 +193,6 @@ function attackersOfSquare(
     }
   }
 
-  // Sliding rook/queen rays
   const ortho = [
     [-1, 0],
     [1, 0],
@@ -419,7 +218,6 @@ function attackersOfSquare(
     }
   }
 
-  // Sliding bishop/queen rays
   const diag = [
     [-1, -1],
     [-1, 1],
@@ -448,10 +246,6 @@ function attackersOfSquare(
   return found;
 }
 
-/**
- * Finds squares where `side` has a non-king piece that is hanging:
- * attacked by the opponent and either undefended, outnumbered, or attacked by a cheaper piece.
- */
 export function findHangingSquares(fen: string, side: "w" | "b"): Square[] {
   const chess = new Chess(fen);
   const board = chess.board();
@@ -482,10 +276,6 @@ export function findHangingSquares(fen: string, side: "w" | "b"): Square[] {
   return hanging;
 }
 
-/**
- * Detects real pins created by a sliding piece (`b`, `r`, `q`) belonging to `attackerColor`
- * through a single enemy piece onto the enemy king or queen.
- */
 export function detectPinArrows(
   fen: string,
   attackerColor: "w" | "b",

@@ -10,7 +10,6 @@ const headers = {
 
 export const dynamic = "force-dynamic";
 
-/** Lightweight JSON readiness signal that the app process is awake and can serve requests. */
 export function GET(req: Request) {
   const ua = req.headers.get("user-agent");
   recordReadyPing(classifyPingSource(ua));

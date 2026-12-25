@@ -1,4 +1,5 @@
 import { isAdminRequest } from "@/lib/adminAuth";
+import { readJsonObject } from "@/lib/api";
 import {
   adminAwardTournamentMatch,
   adminDeleteTournament,
@@ -20,10 +21,7 @@ export async function POST(req: Request, { params }: RouteContext) {
     );
   }
   const { code } = await params;
-  const body = (await req.json().catch(() => null)) as Record<
-    string,
-    unknown
-  > | null;
+  const body = await readJsonObject(req);
 
   if (body?.action === "start") {
     const res = adminStartTournament(code);

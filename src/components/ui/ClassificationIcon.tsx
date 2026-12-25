@@ -1,10 +1,6 @@
 "use client";
 import type { MoveClassification } from "@/lib/tokens";
 
-/**
- * Custom vector icon set for all 9 move classifications.
- * Crisp at every size (14px pills to 36px on-board badges) with zero font-glyph variance.
- */
 export function ClassificationIcon({
   classification,
   className = "size-[68%]",

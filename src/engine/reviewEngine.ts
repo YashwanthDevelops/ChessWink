@@ -24,7 +24,7 @@ export interface AnalyzedMove {
   coachNote: string;
 }
 
-export interface GameMedal {
+interface GameMedal {
   id: string;
   title: string;
   subtitle: string;
@@ -149,14 +149,12 @@ export function detectOpening(sanList: string[]): string {
   return sanList.length > 0 ? "Custom Opening" : "Starting Position";
 }
 
-/** Standard Lichess/Chess.com logistic expected win probability (0..100 from White's POV) */
 export function cpToWinPercent(cpWhite: number): number {
   const clamped = Math.max(-1800, Math.min(1800, cpWhite));
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * clamped)) - 1);
 }
 
-/** Analyze a single played move with tactical plain-English coaching */
-export function analyzeSingleMove(params: {
+function analyzeSingleMove(params: {
   fenBefore: string;
   fenAfter: string;
   from: Square;
@@ -184,7 +182,6 @@ export function analyzeSingleMove(params: {
   const winBeforeWhite = cpToWinPercent(evalBeforeCp);
   const winAfterWhite = cpToWinPercent(evalAfterCp);
 
-  // Convert to mover's perspective
   const moverWinBefore = color === "w" ? winBeforeWhite : 100 - winBeforeWhite;
   const moverWinAfter = color === "w" ? winAfterWhite : 100 - winAfterWhite;
   const winProbLoss = Math.max(0, moverWinBefore - moverWinAfter);
@@ -196,7 +193,6 @@ export function analyzeSingleMove(params: {
     secondCandidate !== null &&
     bestCandidate.scoreSideCp - secondCandidate.scoreSideCp >= 160;
 
-  // Check if opening book move in first 6 plies
   const inOpeningBook =
     ply <= 6 &&
     OPENING_BOOK.some(
@@ -205,7 +201,6 @@ export function analyzeSingleMove(params: {
         sanHistory.every((s, i) => b.prefix[i] === s),
     );
 
-  // Only recognize an optional sacrifice that offers mate after acceptance.
   const offered = afterChess.get(to);
   const sacrifice =
     offered &&
@@ -266,7 +261,6 @@ export function analyzeSingleMove(params: {
       ? `Compare this position with ${bestCandidate.move.san}. Try that move on the board.`
       : "Mistake — gives away central control.";
   } else {
-    // Distinguish Miss (had a huge winning move, didn't lose everything) vs Blunder (dropped into losing)
     if (moverWinBefore >= 78 && moverWinAfter >= 45 && bestCandidate) {
       classification = "miss";
       coachNote = `You had a stronger continuation with ${bestCandidate.move.san}.`;
@@ -312,18 +306,15 @@ function emptyCounts(): Record<MoveClassification, number> {
   };
 }
 
-function moveLossToAccuracy(loss: number): number {
-  // Smooth Chess.com-like CAPS accuracy curve
-  return Math.max(
-    0,
-    Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669),
-  );
-}
-
 function avgAccuracy(list: AnalyzedMove[]) {
   if (!list.length) return null;
   const sum = list.reduce(
-    (acc, m) => acc + moveLossToAccuracy(m.winProbLoss),
+    (acc, m) =>
+      acc +
+      Math.max(
+        0,
+        Math.min(100, 103.1668 * Math.exp(-0.04354 * m.winProbLoss) - 3.1669),
+      ),
     0,
   );
   return Number(Math.max(18, Math.min(99.5, sum / list.length)).toFixed(1));
@@ -355,11 +346,10 @@ function scoreSide(moves: AnalyzedMove[]) {
   };
 }
 
-function nonPawnMaterial(fen: string): {
-  total: number;
-  queens: number;
-} {
-  const boardPart = fen.split(" ")[0] ?? "";
+function classifyMovePhase(
+  m: AnalyzedMove,
+): "opening" | "middlegame" | "endgame" {
+  const boardPart = m.fenBefore.split(" ")[0] ?? "";
   let total = 0;
   let queens = 0;
   for (const ch of boardPart) {
@@ -373,22 +363,9 @@ function nonPawnMaterial(fen: string): {
       total += 3;
     }
   }
-  return { total, queens };
-}
-
-/**
- * Chess.com-style Game Phase classification based on actual board material
- * and opening structure (rather than fixed move numbers).
- */
-export function classifyMovePhase(
-  m: AnalyzedMove,
-): "opening" | "middlegame" | "endgame" {
-  const { total, queens } = nonPawnMaterial(m.fenBefore);
-  // Endgame: <= 26 non-pawn points total, or queens traded with <= 30 points
   if (total <= 26 || (queens === 0 && total <= 30)) {
     return "endgame";
   }
-  // Opening: early book/development while almost all pieces remain on the board
   if (
     m.classification === "book" ||
     (m.moveNumber <= 10 && total >= 50 && queens === 2)
@@ -398,11 +375,6 @@ export function classifyMovePhase(
   return "middlegame";
 }
 
-/**
- * Chess.com-inspired Game Rating estimation:
- * combines CAPS accuracy, explicit blunder/mistake/miss penalties,
- * game result, and opponent rating anchor so blunder-heavy games never inflate to 2000+.
- */
 export function estimateGameRating(params: {
   accuracy: number;
   counts: Record<MoveClassification, number>;
@@ -414,10 +386,8 @@ export function estimateGameRating(params: {
   if (moveCount === 0) return 0;
 
   const clampedAcc = Math.max(15, Math.min(99.5, accuracy));
-  // Realistic accuracy-to-performance base (~400 at 35%, ~1100 at 72%, ~1650 at 86%, ~2250 at 96%)
   let perf = 250 + Math.pow(Math.max(0, clampedAcc - 15) / 85, 1.85) * 2250;
 
-  // Explicit tactical error penalties (scaled gently by game length)
   const lenFactor = Math.max(1, moveCount / 16);
   const errorPenalty =
     (counts.blunder * 175 +
@@ -427,16 +397,13 @@ export function estimateGameRating(params: {
     Math.sqrt(lenFactor);
   perf -= errorPenalty;
 
-  // Result adjustment
   const resultShift = result === "win" ? 90 : result === "loss" ? -110 : 0;
   perf += resultShift;
 
-  // Anchor to opponent ELO when known (Chess.com anchors Game Rating to opponent strength)
   if (typeof opponentElo === "number" && opponentElo > 0) {
     const oppAnchor =
       opponentElo + (result === "win" ? 220 : result === "draw" ? 0 : -180);
     perf = perf * 0.58 + oppAnchor * 0.42;
-    // Cap maximum rating against very low-rated opponents when blunders occurred
     if (counts.blunder > 0) {
       perf = Math.min(
         perf,
@@ -447,8 +414,6 @@ export function estimateGameRating(params: {
     perf = Math.min(perf, 1850 - counts.blunder * 150);
   }
 
-  // A few moves provide little evidence of playing strength. Apply this after
-  // opponent anchoring so a one-move result cannot inherit a high rating.
   const sampleConfidence = Math.min(1, moveCount / 8);
   perf = 1000 + (perf - 1000) * sampleConfidence;
 
@@ -539,7 +504,6 @@ export function buildFullReview(
   };
 }
 
-/** Re-analyze an entire PGN string cleanly for saved History review */
 export function analyzePgn(
   pgn: string,
   previous: AnalyzedMove[] = [],

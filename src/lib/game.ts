@@ -1,12 +1,31 @@
-import { TIME_PRESETS } from "./tokens";
-import { TACTICAL_PUZZLES } from "./puzzles";
-export function preset(tc: string | null) {
+import { SQUARES, type Square } from "chess.js";
+import { TIME_PRESETS, type TimeControlPreset } from "./tokens";
+
+export type PromotionPiece = "q" | "r" | "b" | "n";
+
+const SQUARE_SET: ReadonlySet<string> = new Set(SQUARES);
+
+export function isSquare(value: unknown): value is Square {
+  return typeof value === "string" && SQUARE_SET.has(value);
+}
+
+export function toPromotion(value: unknown): PromotionPiece | undefined {
+  return value === "q" || value === "r" || value === "b" || value === "n"
+    ? value
+    : undefined;
+}
+
+const UNTIMED_PRESET: TimeControlPreset =
+  TIME_PRESETS.find((t) => t.id === "untimed") ?? TIME_PRESETS[0];
+
+export function preset(tc: string | null): TimeControlPreset {
   return (
-    TIME_PRESETS.find((t) => t.id === tc?.replaceAll(" ", "+")) ??
-    TIME_PRESETS.find((t) => t.id === "untimed")!
+    TIME_PRESETS.find((t) => t.id === tc?.replaceAll(" ", "+")) ?? UNTIMED_PRESET
   );
 }
+
 export type Mode = "focus" | "coach";
+
 export function playUrl(
   bot: string,
   tc: string,
@@ -15,14 +34,13 @@ export function playUrl(
 ) {
   return "/play?" + new URLSearchParams({ bot, tc, mode, side });
 }
+
 export function localDay(date = new Date()) {
   return (
     Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
   );
 }
-export function dailyIndex(day = localDay()) {
-  return day % TACTICAL_PUZZLES.length;
-}
+
 export function stats(
   activity: Record<number, { puzzles: string[]; games: number }>,
   day = localDay(),
@@ -38,7 +56,9 @@ export function stats(
     streakDays: streak,
   };
 }
+
 export type Clock = { w: number; b: number; since: number | null };
+
 export function remaining(clock: Clock, turn: "w" | "b", now = Date.now()) {
   return {
     ...clock,
@@ -48,6 +68,7 @@ export function remaining(clock: Clock, turn: "w" | "b", now = Date.now()) {
     ),
   };
 }
+
 export function afterMove(
   clock: Clock,
   turn: "w" | "b",

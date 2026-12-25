@@ -11,7 +11,6 @@ export function OPTIONS(req: Request) {
   return corsPreflight(req);
 }
 
-/** Public runtime status: active announcement banner and maintenance mode flag. */
 export function GET(req: Request) {
   const headers = {
     ...corsHeaders(req),

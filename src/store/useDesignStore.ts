@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { BoardThemeId } from "@/lib/tokens";
+import { isRecord } from "@/lib/api";
 import { localDay, stats, type Clock, type Mode } from "@/lib/game";
 import { soundEngine } from "@/lib/sound";
 
@@ -34,10 +35,27 @@ export interface SavedGameRecord {
   fen?: string;
   roomCode?: string;
 }
-export const defaults = {
-  boardTheme: "sage" as BoardThemeId,
-  pieceSet: "Modern" as "Modern" | "Classic" | "Bold" | "Minimal",
-  speed: "Standard" as "Standard" | "Fast" | "Reduced",
+interface Preferences {
+  boardTheme: BoardThemeId;
+  pieceSet: "Modern" | "Classic" | "Bold" | "Minimal";
+  speed: "Standard" | "Fast" | "Reduced";
+  soundEnabled: boolean;
+  moveSounds: boolean;
+  captureSounds: boolean;
+  hapticsEnabled: boolean;
+  showLegalDots: boolean;
+  showThreats: boolean;
+  coordinates: boolean;
+  highlights: boolean;
+  zen: boolean;
+  botSpeech: boolean;
+  celebrations: boolean;
+  emotesMuted: boolean;
+}
+export const defaults: Preferences = {
+  boardTheme: "sage",
+  pieceSet: "Modern",
+  speed: "Standard",
   soundEnabled: true,
   moveSounds: true,
   captureSounds: true,
@@ -51,7 +69,6 @@ export const defaults = {
   celebrations: true,
   emotesMuted: false,
 };
-type Preferences = typeof defaults;
 type Activity = Record<number, { games: number; puzzles: string[] }>;
 interface State extends Preferences {
   displayName: string;
@@ -145,8 +162,6 @@ export const useDesignStore = create<State>()(
       recordPuzzleResult: (puzzleId, targetRating, solved, hinted = false) => {
         let delta = 0;
         set((s) => {
-          // A puzzle ID is one rated challenge. Hinted and repeated attempts
-          // are practice; skipping a puzzle never calls this action.
           if (s.ratedPuzzleIds.includes(puzzleId)) return s;
           const ratedPuzzleIds = [...s.ratedPuzzleIds, puzzleId];
           const seenPuzzleIds = [
@@ -203,36 +218,60 @@ export const useDesignStore = create<State>()(
       version: 4,
       skipHydration: true,
       migrate: (raw, version) => {
-        const old = (raw ?? {}) as Partial<State>;
+        const old = isRecord(raw) ? raw : {};
+        const ratedPuzzleIds = Array.isArray(old.ratedPuzzleIds)
+          ? old.ratedPuzzleIds.filter((x): x is string => typeof x === "string")
+          : [];
+        const seenPuzzleIds = Array.isArray(old.seenPuzzleIds)
+          ? old.seenPuzzleIds.filter((x): x is string => typeof x === "string")
+          : [];
         if (version >= 3) {
           return {
             ...defaults,
             ...old,
-            ratedPuzzleIds: old.ratedPuzzleIds ?? [],
-            seenPuzzleIds: old.seenPuzzleIds ?? [],
+            ratedPuzzleIds,
+            seenPuzzleIds,
           };
         }
-        const games = old.savedGames ?? [];
+        const games = Array.isArray(old.savedGames)
+          ? old.savedGames.filter(
+              (g): g is SavedGameRecord =>
+                isRecord(g) &&
+                typeof g.id === "string" &&
+                typeof g.createdAt === "number",
+            )
+          : [];
         const activity: Activity = {};
         for (const g of games) {
           if (g.mode === "import" || g.id.startsWith("pgn-")) continue;
           const day = localDay(new Date(g.createdAt));
           (activity[day] ??= { games: 0, puzzles: [] }).games++;
         }
+        const boardTheme: BoardThemeId =
+          old.boardTheme === "taketake" ||
+          old.boardTheme === "sage" ||
+          old.boardTheme === "slate" ||
+          old.boardTheme === "walnut"
+            ? old.boardTheme
+            : "sage";
         return {
           ...defaults,
-          boardTheme: old.boardTheme ?? "sage",
-          soundEnabled: old.soundEnabled ?? true,
-          showLegalDots: old.showLegalDots ?? true,
+          boardTheme,
+          soundEnabled:
+            typeof old.soundEnabled === "boolean" ? old.soundEnabled : true,
+          showLegalDots:
+            typeof old.showLegalDots === "boolean" ? old.showLegalDots : true,
           savedGames: games,
-          ratedPuzzleIds: old.ratedPuzzleIds ?? [],
-          seenPuzzleIds: old.seenPuzzleIds ?? [],
-          botCrowns: old.botCrowns ?? {},
+          ratedPuzzleIds,
+          seenPuzzleIds,
+          botCrowns: isRecord(old.botCrowns) ? old.botCrowns : {},
           activity,
           displayName:
-            old.displayName === "Yashwanth"
+            old.displayName === "Yashwanth" ||
+            typeof old.displayName !== "string" ||
+            !old.displayName
               ? "Guest"
-              : old.displayName || "Guest",
+              : old.displayName,
         };
       },
       onRehydrateStorage: () => (state) => {
